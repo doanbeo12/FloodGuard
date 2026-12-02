@@ -23,6 +23,98 @@
   let currentURL = null, lastFrameKey = null, lastFrameAt = 0;
   let working = false, timer = null, stopped = false, forceRefresh = true;
 
+
+  // Move the existing AI ROI with all three calibration marks, never resize it.
+  const overlay=el("rulerOverlay"), frame=el("cameraLiveImage")?.parentElement;
+  const edit=el("rulerEdit"), save=el("rulerSave"), cancel=el("rulerCancel"), message=el("rulerMessage");
+  let geometry=null, original=null, editing=false, dragging=null;
+  function clone(v){return JSON.parse(JSON.stringify(v));}
+  function imageBox(){
+    if(!frame||!image.naturalWidth||!image.naturalHeight)return null;
+    const r=frame.getBoundingClientRect();
+    const scale=Math.min(r.width/image.naturalWidth,r.height/image.naturalHeight);
+    const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+    return {left:(r.width-w)/2,top:(r.height-h)/2,width:w,height:h};
+  }
+  function drawRuler(){
+    if(!overlay)return;
+    const b=imageBox();
+    overlay.hidden=!(editing&&geometry&&b);
+    if(overlay.hidden)return;
+    const r=geometry.roi;
+    Object.assign(overlay.style,{
+      left:(b.left+r.x1*b.width)+"px",
+      top:(b.top+r.y1*b.height)+"px",
+      width:((r.x2-r.x1)*b.width)+"px",
+      height:((r.y2-r.y1)*b.height)+"px"
+    });
+  }
+  async function loadRuler(){
+    if(editing)return;
+    try{
+      const res=await fetch(base+"/camera/calibration",{cache:"no-store"});
+      if(!res.ok)return;
+      const state=await res.json();
+      if(state.available&&state.geometry){geometry=clone(state.geometry);drawRuler();}
+    }catch(_){}
+  }
+  if(edit&&save&&cancel&&overlay){
+    edit.addEventListener("click",async()=>{
+      await loadRuler();
+      if(!geometry){message.textContent="Camera Relay chưa cung cấp vùng đo";return;}
+      original=clone(geometry);editing=true;
+      edit.hidden=true;save.hidden=false;cancel.hidden=false;
+      message.textContent="Kéo toàn bộ vùng đo đến vị trí cần thiết";
+      drawRuler();
+    });
+    cancel.addEventListener("click",()=>{
+      geometry=original;editing=false;edit.hidden=false;save.hidden=true;cancel.hidden=true;
+      message.textContent="";drawRuler();
+    });
+    overlay.addEventListener("pointerdown",e=>{
+      if(!editing||!geometry)return;
+      const b=imageBox();if(!b)return;
+      e.preventDefault();overlay.setPointerCapture(e.pointerId);
+      dragging={x:e.clientX,y:e.clientY,rect:clone(geometry.roi),anchors:clone(geometry.anchors),box:b};
+    });
+    overlay.addEventListener("pointermove",e=>{
+      if(!dragging)return;
+      const {rect:r,box:b,anchors}=dragging;
+      const dx=(e.clientX-dragging.x)/b.width,dy=(e.clientY-dragging.y)/b.height;
+      const marginTop=anchors.every(a=>typeof a.y==="number")?Math.min(...anchors.map(a=>a.y)):r.y1;
+      const marginBottom=anchors.every(a=>typeof a.y==="number")?Math.max(...anchors.map(a=>a.y)):r.y2;
+      const minDy=-Math.min(r.y1,marginTop), maxDy=1-Math.max(r.y2,marginBottom);
+      const clampedX=Math.max(-r.x1,Math.min(1-r.x2,dx));
+      const clampedY=Math.max(minDy,Math.min(maxDy,dy));
+      geometry.roi={x1:r.x1+clampedX,x2:r.x2+clampedX,y1:r.y1+clampedY,y2:r.y2+clampedY};
+      geometry.anchors=anchors.map(a=>({...a,y:a.y===null?null:a.y+clampedY}));
+      drawRuler();
+    });
+    const release=()=>{dragging=null;};
+    overlay.addEventListener("pointerup",release);
+    overlay.addEventListener("pointercancel",release);
+    save.addEventListener("click",async()=>{
+      if(!geometry)return;
+      const key=window.prompt("Nhập khóa hiệu chuẩn Camera AI:");
+      if(!key)return;
+      save.disabled=true;message.textContent="Đang lưu...";
+      try{
+        const response=await fetch(base+"/camera/calibration",{
+          method:"POST",headers:{"Content-Type":"application/json","x-calibration-key":key},
+          body:JSON.stringify(geometry),cache:"no-store"
+        });
+        if(!response.ok)throw Error(response.status===401?"Khóa không đúng hoặc chưa cài trên Render":"Lưu thất bại (HTTP "+response.status+")");
+        editing=false;edit.hidden=false;save.hidden=true;cancel.hidden=true;
+        message.textContent="Đã lưu. Camera Relay sẽ áp dụng vị trí mới.";
+        drawRuler();
+      }catch(err){message.textContent=err.message;}
+      finally{save.disabled=false;}
+    });
+    window.addEventListener("resize",drawRuler);
+    loadRuler();
+    setInterval(()=>{if(!editing)loadRuler();},10000);
+  }
+
   function cameraState(state) {
     badge.textContent = state === "live" ? "TRỰC TIẾP" :
       state === "retry" ? "Mất kết nối • Đang thử lại" : "Camera ngoại tuyến";
@@ -96,6 +188,7 @@
       decoded.src = url;
       await decoded.decode();
       image.src = url;
+      drawRuler();
       const previous = currentURL;
       currentURL = url;
       lastFrameKey = frameKey;
