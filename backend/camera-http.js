@@ -10,6 +10,24 @@ let jpegAt = 0;
 let ai = null;
 let aiAt = 0;
 let accepted = 0;
+let calibration = null, calibrationVersion = 0;
+const calibrationKey = process.env.CAMERA_CALIBRATION_KEY || "";
+function keyMatches(expected, supplied) {
+  const a=Buffer.from(expected),b=Buffer.from(supplied || "");
+  return !!expected && a.length===b.length && crypto.timingSafeEqual(a,b);
+}
+function validCalibration(value) {
+  if (!value || !value.roi || !Array.isArray(value.anchors) || value.anchors.length !== 3) return false;
+  const r=value.roi, numbers=[r.x1,r.x2,r.y1,r.y2];
+  if (!numbers.every(n=>typeof n==="number"&&Number.isFinite(n))) return false;
+  if (!(0<=r.x1&&r.x1<r.x2&&r.x2<=1&&0<=r.y1&&r.y1<r.y2&&r.y2<=1)) return false;
+  if (r.x2-r.x1<0.02||r.y2-r.y1<0.05) return false;
+  if (value.anchors.map(a=>a.cm).join(",")!=="0,5,10")return false;
+  const ys=value.anchors.map(a=>a.y);
+  if (ys.some(y=>y!==null && (typeof y!=="number"||!Number.isFinite(y)||y<0||y>1)))return false;
+  return ys.every(y=>y===null)||(ys.every(y=>y!==null)&&ys[2]<ys[1]&&ys[1]<ys[0]);
+}
+
 
 function authorized(req) {
   const expectedKey = process.env.CAMERA_STREAM_KEY || "";
@@ -20,6 +38,40 @@ function authorized(req) {
 }
 
 function attachCameraHttp(app) {
+  app.get("/camera/calibration",(req,res)=>{
+    res.set("Cache-Control","no-store").json({available:!!calibration,version:calibrationVersion,geometry:calibration});
+  });
+  app.post("/camera/calibration",express.json({limit:"4kb"}),(req,res)=>{
+    if (!keyMatches(calibrationKey,req.get("x-calibration-key")))return res.sendStatus(401);
+    if (!calibration)return res.status(409).json({error:"relay_not_registered"});
+    const candidate=req.body;
+    if (!validCalibration(candidate))return res.status(400).json({error:"invalid_geometry"});
+    const old=calibration.roi,next=candidate.roi;
+    const dy=next.y1-old.y1,eps=0.00002;
+    if (Math.abs((next.x2-next.x1)-(old.x2-old.x1))>eps ||
+        Math.abs((next.y2-next.y1)-(old.y2-old.y1))>eps ||
+        candidate.anchors.some((a,i)=>a.cm!==calibration.anchors[i].cm ||
+          (calibration.anchors[i].y===null ? a.y!==null :
+          Math.abs(a.y-(calibration.anchors[i].y+dy))>eps)))
+      return res.status(400).json({error:"translation_only"});
+    calibration={roi:next,anchors:candidate.anchors};
+    calibrationVersion++;
+    res.set("Cache-Control","no-store").json({ok:true,version:calibrationVersion});
+  });
+  app.get("/camera/calibration/relay",(req,res)=>{
+    if (!authorized(req))return res.sendStatus(401);
+    res.set("Cache-Control","no-store").json({version:calibrationVersion,geometry:calibration});
+  });
+  app.post("/camera/calibration/relay",express.json({limit:"4kb"}),(req,res)=>{
+    if (!authorized(req))return res.sendStatus(401);
+    if (!calibration) {
+      if (!validCalibration(req.body))return res.status(400).json({error:"invalid_geometry"});
+      calibration={roi:req.body.roi,anchors:req.body.anchors};
+      calibrationVersion++;
+    }
+    res.set("Cache-Control","no-store").json({ok:true,version:calibrationVersion,geometry:calibration});
+  });
+
   app.post("/camera/frame", express.raw({type:["image/jpeg", "application/octet-stream"],limit:"180kb"}), (req,res) => {
     if (!authorized(req)) return res.sendStatus(401);
     const data = req.body;
