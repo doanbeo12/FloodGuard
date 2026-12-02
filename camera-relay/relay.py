@@ -204,6 +204,46 @@ def read_snapshot(session, url):
             f"first_bytes={bytes(data[:80])!r})")
 
 
+def calibration_worker(detector, stop):
+    """Synchronize movable ruler geometry, persist it locally, and apply without restarting."""
+    from pathlib import Path
+    from water_level_ai import CONFIG_PATH
+    if detector is None:
+        return
+    session = requests.Session()
+    session.headers.update({"X-Camera-Key": STREAM_KEY})
+    url = HTTP_BASE + "/camera/calibration/relay"
+    while not stop.is_set():
+        try:
+            response = session.get(url, timeout=(3, 5))
+            response.raise_for_status()
+            state = response.json()
+            geometry = state.get("geometry")
+            if geometry is None:
+                current = detector.config
+                response = session.post(url, json={"roi": current["roi"], "anchors": current["anchors"]},
+                                        timeout=(3, 5))
+                response.raise_for_status()
+                geometry = response.json().get("geometry")
+            if geometry and geometry != {
+                "roi": detector.config.get("roi"), "anchors": detector.config.get("anchors")
+            }:
+                updated = dict(detector.config)
+                updated["roi"] = geometry["roi"]
+                updated["anchors"] = geometry["anchors"]
+                config_path = Path(CONFIG_PATH)
+                tmp = config_path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+                tmp.replace(config_path)
+                detector.config = updated
+                detector.history.clear()
+                print("[CALIBRATION] Ruler moved and saved to camera-ai.json", flush=True)
+        except Exception as exc:
+            print("[CALIBRATION] Sync:", str(exc)[:180], flush=True)
+        stop.wait(5)
+    session.close()
+
+
 def capture_worker(latest, stop, detector):
     """Read one frame at a time; AI and upload run in independent threads."""
     interval = 1.0 / FPS_LIMIT
@@ -465,6 +505,8 @@ def run():
             print("Camera AI engine: OpenCV", flush=True)
     latest=LatestFrame()
     stop=threading.Event()
+    calibration_thread=threading.Thread(target=calibration_worker,args=(detector,stop),daemon=True)
+    calibration_thread.start()
     camera_thread=threading.Thread(target=capture_worker,args=(latest,stop,detector),daemon=True)
     camera_thread.start()
     node_thread=threading.Thread(target=node1_ai_sender,args=(latest,stop),daemon=True)
@@ -479,6 +521,7 @@ def run():
     finally:
         stop.set()
         camera_thread.join(timeout=2)
+        calibration_thread.join(timeout=2)
         node_thread.join(timeout=2)
 
 

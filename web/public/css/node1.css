@@ -47,3 +47,14 @@
 .flood-alert--flooding{background:#fff7df;border-color:#f0d78c;color:#805500}
 .flood-alert--high{background:#ffebdc;border-color:#ffc49e;color:#a6420c}
 .flood-alert--critical{background:#ffebee;border-color:#ffc1cb;color:#aa1732}
+
+/* Movable existing camera AI ROI. Controls are visible only in edit mode. */
+.camera-video-frame{position:relative}
+.calibration-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+.calibration-actions button{border:1px solid #b8cada;background:#f4f8fc;color:#154763;padding:8px 11px;border-radius:8px;font:600 12px inherit;font-family:inherit;cursor:pointer}
+.calibration-actions button:hover{background:#e0eef8}
+.calibration-actions button:disabled{opacity:.6;cursor:wait}
+.calibration-actions [hidden],.ruler-overlay[hidden]{display:none!important}
+.ruler-overlay{position:absolute;box-sizing:border-box;border:3px solid #ffdc4e;background:#ffdc4e20;cursor:grab;touch-action:none;user-select:none;z-index:3;box-shadow:0 0 0 1px #223d54}
+.ruler-overlay:active{cursor:grabbing}
+.ruler-overlay span{position:absolute;top:-25px;left:0;white-space:nowrap;color:#1a3447;background:#ffdc4e;border-radius:5px;padding:3px 6px;font-size:11px;font-weight:700;pointer-events:none}
