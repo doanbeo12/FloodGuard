@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FloodGuard – Giám sát ngập</title>
-  <link rel="stylesheet" href="css/node1.css?v=flood-alert-1">
+  <link rel="stylesheet" href="css/node1.css?v=drag-roi-1">
 </head>
 <body>
   <main class="wrap">
@@ -37,9 +37,16 @@
     <section class="grid content">
       <article class="card camera-card">
         <div class="section-head"><h2>Camera quan sát</h2><span id="cameraLastFrame" class="hint">--</span></div>
+        <div class="calibration-actions">
+          <button id="rulerEdit" type="button">Chỉnh vị trí thước</button>
+          <button id="rulerSave" type="button" hidden>Lưu vị trí</button>
+          <button id="rulerCancel" type="button" hidden>Hủy</button>
+          <span id="rulerMessage" class="hint" role="status"></span>
+        </div>
         <div class="camera-video-frame">
           <img id="cameraLiveImage" alt="Camera FloodGuard" style="display:none">
           <div id="cameraOfflineText" class="camera-offline-note">Chờ ảnh từ camera...</div>
+          <div id="rulerOverlay" class="ruler-overlay" hidden><span>Kéo vùng đo</span></div>
         </div>
         <div id="cameraObstacleStatus" class="hint" aria-live="polite" style="display:none"></div>
       </article>
@@ -85,7 +92,7 @@
   </main>
   <script src="/config.js"></script>
   <script src="js/node1-dashboard.js?v=live-refresh-2"></script>
-  <script src="js/camera-view.js?v=flood-alert-1"></script>
+  <script src="js/camera-view.js?v=drag-roi-1"></script>
   <script src="js/node1-forecast.js?v=short-yes-no-1"></script>
   <script src="js/node1-level-chart.js?v=level-chart-1"></script>
 </body>
