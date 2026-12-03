@@ -47,13 +47,25 @@ function attachCameraHttp(app) {
     const candidate=req.body;
     if (!validCalibration(candidate))return res.status(400).json({error:"invalid_geometry"});
     const old=calibration.roi,next=candidate.roi;
-    const dy=next.y1-old.y1,eps=0.00002;
+    const previousAnchors=calibration.anchors;
+    const eps=0.0002;
+    // Allow horizontal translation and vertical affine scale+translation.
+    // The three measured 0/5/10 cm markers must retain their relative spacing.
     if (Math.abs((next.x2-next.x1)-(old.x2-old.x1))>eps ||
-        Math.abs((next.y2-next.y1)-(old.y2-old.y1))>eps ||
-        candidate.anchors.some((a,i)=>a.cm!==calibration.anchors[i].cm ||
-          (calibration.anchors[i].y===null ? a.y!==null :
-          Math.abs(a.y-(calibration.anchors[i].y+dy))>eps)))
-      return res.status(400).json({error:"translation_only"});
+        Math.abs((next.x1-old.x1)-(next.x2-old.x2))>eps)
+      return res.status(400).json({error:"width_must_remain_fixed"});
+    const oldHeight=old.y2-old.y1, newHeight=next.y2-next.y1;
+    const scale=newHeight/oldHeight;
+    if (!(scale>0) || !Number.isFinite(scale))
+      return res.status(400).json({error:"invalid_scale"});
+    if (candidate.anchors.some((a,i)=>{
+      const before=previousAnchors[i];
+      if (a.cm!==before.cm)return true;
+      if (before.y===null)return a.y!==null;
+      if (a.y===null)return true;
+      const transformed=next.y1+(before.y-old.y1)*scale;
+      return Math.abs(a.y-transformed)>eps;
+    }))return res.status(400).json({error:"markers_must_follow_ruler"});
     calibration={roi:next,anchors:candidate.anchors};
     calibrationVersion++;
     res.set("Cache-Control","no-store").json({ok:true,version:calibrationVersion});
