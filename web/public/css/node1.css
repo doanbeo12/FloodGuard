@@ -58,3 +58,13 @@
 .ruler-overlay{position:absolute;box-sizing:border-box;border:3px solid #ffdc4e;background:#ffdc4e20;cursor:grab;touch-action:none;user-select:none;z-index:3;box-shadow:0 0 0 1px #223d54}
 .ruler-overlay:active{cursor:grabbing}
 .ruler-overlay span{position:absolute;top:-25px;left:0;white-space:nowrap;color:#1a3447;background:#ffdc4e;border-radius:5px;padding:3px 6px;font-size:11px;font-weight:700;pointer-events:none}
+
+/* Vertical ruler resizing, with proportional 0 / 5 / 10 cm calibration markers. */
+.ruler-resize-handle{position:absolute;left:25%;width:50%;height:14px;background:#ffdc4e;border:2px solid #21384c;border-radius:9px;cursor:ns-resize;touch-action:none;z-index:4}
+.ruler-resize-top{top:-9px}
+.ruler-resize-bottom{bottom:-9px}
+.ruler-resize-handle::after{content:"";display:block;width:28%;height:2px;background:#344955;margin:4px auto}
+.ruler-marks{position:absolute;inset:0;pointer-events:none;z-index:5}
+.ruler-marks[hidden]{display:none!important}
+.ruler-marker{position:absolute;border-top:2px dashed #6effac;min-width:20px;color:#fff;text-shadow:0 1px 3px #061a25;font-size:11px;font-weight:800;white-space:nowrap;transform:translateY(-1px)}
+.ruler-hint{pointer-events:none}
