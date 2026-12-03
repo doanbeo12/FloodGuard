@@ -24,8 +24,8 @@
   let working = false, timer = null, stopped = false, forceRefresh = true;
 
 
-  // Move the existing AI ROI with all three calibration marks, never resize it.
-  const overlay=el("rulerOverlay"), frame=el("cameraLiveImage")?.parentElement;
+  // Drag the existing AI ROI, or resize vertically with affine marker scaling.
+  const overlay=el("rulerOverlay"), marks=el("rulerMarks"), frame=el("cameraLiveImage")?.parentElement;
   const edit=el("rulerEdit"), save=el("rulerSave"), cancel=el("rulerCancel"), message=el("rulerMessage");
   let geometry=null, original=null, editing=false, dragging=null;
   function clone(v){return JSON.parse(JSON.stringify(v));}
@@ -40,7 +40,7 @@
     if(!overlay)return;
     const b=imageBox();
     overlay.hidden=!(editing&&geometry&&b);
-    if(overlay.hidden)return;
+    if(overlay.hidden){if(marks)marks.hidden=true;return;}
     const r=geometry.roi;
     Object.assign(overlay.style,{
       left:(b.left+r.x1*b.width)+"px",
@@ -48,6 +48,20 @@
       width:((r.x2-r.x1)*b.width)+"px",
       height:((r.y2-r.y1)*b.height)+"px"
     });
+    if(marks){
+      marks.hidden=false;
+      marks.replaceChildren();
+      for(const anchor of geometry.anchors){
+        if(typeof anchor.y!=="number")continue;
+        const line=document.createElement("div");
+        line.className="ruler-marker";
+        line.style.left=(b.left+r.x1*b.width)+"px";
+        line.style.top=(b.top+anchor.y*b.height)+"px";
+        line.style.width=((r.x2-r.x1)*b.width)+"px";
+        line.textContent=anchor.cm+" cm";
+        marks.append(line);
+      }
+    }
   }
   async function loadRuler(){
     if(editing)return;
@@ -64,30 +78,65 @@
       if(!geometry){message.textContent="Camera Relay chưa cung cấp vùng đo";return;}
       original=clone(geometry);editing=true;
       edit.hidden=true;save.hidden=false;cancel.hidden=false;
-      message.textContent="Kéo toàn bộ vùng đo đến vị trí cần thiết";
+      message.textContent="Kéo giữa để di chuyển; kéo mép trên/dưới để chỉnh chiều cao";
       drawRuler();
     });
     cancel.addEventListener("click",()=>{
       geometry=original;editing=false;edit.hidden=false;save.hidden=true;cancel.hidden=true;
       message.textContent="";drawRuler();
     });
+    function transformVertical(source, y1, y2){
+      const old=source.rect, ratio=(y2-y1)/(old.y2-old.y1);
+      return {
+        roi:{x1:old.x1,x2:old.x2,y1,y2},
+        anchors:source.anchors.map(a=>({...a,y:a.y===null?null:y1+(a.y-old.y1)*ratio}))
+      };
+    }
+    function validGeometry(g){
+      const r=g.roi, ys=g.anchors.map(a=>a.y).filter(y=>typeof y==="number");
+      return r.y1>=0&&r.y2<=1&&r.y2-r.y1>=0.05 &&
+        ys.every(y=>y>=0&&y<=1) &&
+        (ys.length!==3 || (g.anchors[2].y<g.anchors[1].y&&g.anchors[1].y<g.anchors[0].y));
+    }
+    function clampResize(source, proposedY1, proposedY2){
+      // Restrict motion to the nearest valid point, including anchors outside ROI.
+      const r=source.rect;
+      let lo=0,hi=1, result=transformVertical(source,r.y1,r.y2);
+      for(let i=0;i<24;i++){
+        const t=(lo+hi)/2;
+        const candidate=transformVertical(source,r.y1+(proposedY1-r.y1)*t,
+          r.y2+(proposedY2-r.y2)*t);
+        if(validGeometry(candidate)){result=candidate;lo=t;}else hi=t;
+      }
+      return result;
+    }
     overlay.addEventListener("pointerdown",e=>{
       if(!editing||!geometry)return;
-      const b=imageBox();if(!b)return;
+      const box=imageBox();if(!box)return;
       e.preventDefault();overlay.setPointerCapture(e.pointerId);
-      dragging={x:e.clientX,y:e.clientY,rect:clone(geometry.roi),anchors:clone(geometry.anchors),box:b};
+      const handle=e.target.closest("[data-resize]");
+      dragging={mode:handle?.dataset.resize||"move",
+        x:e.clientX,y:e.clientY,rect:clone(geometry.roi),
+        anchors:clone(geometry.anchors),box};
     });
     overlay.addEventListener("pointermove",e=>{
       if(!dragging)return;
-      const {rect:r,box:b,anchors}=dragging;
-      const dx=(e.clientX-dragging.x)/b.width,dy=(e.clientY-dragging.y)/b.height;
-      const marginTop=anchors.every(a=>typeof a.y==="number")?Math.min(...anchors.map(a=>a.y)):r.y1;
-      const marginBottom=anchors.every(a=>typeof a.y==="number")?Math.max(...anchors.map(a=>a.y)):r.y2;
-      const minDy=-Math.min(r.y1,marginTop), maxDy=1-Math.max(r.y2,marginBottom);
-      const clampedX=Math.max(-r.x1,Math.min(1-r.x2,dx));
-      const clampedY=Math.max(minDy,Math.min(maxDy,dy));
-      geometry.roi={x1:r.x1+clampedX,x2:r.x2+clampedX,y1:r.y1+clampedY,y2:r.y2+clampedY};
-      geometry.anchors=anchors.map(a=>({...a,y:a.y===null?null:a.y+clampedY}));
+      const source=dragging,{rect:r,box:b,anchors}=source;
+      const dx=(e.clientX-source.x)/b.width,dy=(e.clientY-source.y)/b.height;
+      if(source.mode!=="move"){
+        const proposedY1=source.mode==="top"?Math.min(r.y2-0.05,r.y1+dy):r.y1;
+        const proposedY2=source.mode==="bottom"?Math.max(r.y1+0.05,r.y2+dy):r.y2;
+        const transformed=clampResize(source,proposedY1,proposedY2);
+        geometry.roi=transformed.roi;
+        geometry.anchors=transformed.anchors;
+      }else{
+        const values=anchors.map(a=>a.y).filter(y=>typeof y==="number");
+        const lower=Math.min(r.y1,...values),upper=Math.max(r.y2,...values);
+        const tx=Math.max(-r.x1,Math.min(1-r.x2,dx));
+        const ty=Math.max(-lower,Math.min(1-upper,dy));
+        geometry.roi={x1:r.x1+tx,x2:r.x2+tx,y1:r.y1+ty,y2:r.y2+ty};
+        geometry.anchors=anchors.map(a=>({...a,y:a.y===null?null:a.y+ty}));
+      }
       drawRuler();
     });
     const release=()=>{dragging=null;};
