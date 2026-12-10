@@ -13,7 +13,8 @@ function send({temp=30,rh=40,pressure=1013,wind=0,rain=false,tips=0}={}){
 }
 try{
   send();
-  assert.equal(predictor.forecast().ready,false,"Too little history must not forecast");
+  assert.equal(predictor.forecast().ready,true,"Current sensor readings should be sufficient for a baseline binary result");
+  assert.equal(predictor.forecast().rain.byHorizon[0].outlook,"Không mưa");
   for(let i=1;i<=20;i++){clock+=10000;send();}
   const dry=predictor.forecast();
   assert.equal(dry.method,"SENSOR_TREND_RULE_V1");
@@ -31,10 +32,11 @@ try{
   assert.equal(high.ready,true);
   assert.ok(high.rain.riskScore>=76,"Strong environment trend should raise risk");
   assert.equal(high.rain.byHorizon[0].risk,true);
+  assert.equal(high.rain.byHorizon[0].outlook,"Mưa");
   assert.ok(high.rain.riskScore<=100);
   clock+=10000;send({temp:24,rh:94,pressure:1010,wind:130,rain:true,tips:1});
   assert.equal(predictor.forecast().rain.rainingNow,true);
   clock+=31000;
   assert.equal(predictor.forecast().online,false,"Stale sensor must be offline");
-  console.log("PASS: insufficient, dry, high-risk, active rain, offline");
+  console.log("PASS: initial baseline, dry, high-risk, active rain, offline");
 }finally{Date.now=realNow;}
