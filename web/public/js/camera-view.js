@@ -177,14 +177,24 @@
     }
   }
 
-  function showFloodAlert(level) {
+  // Realtime warning: current measured level + observed rise rate only.
+  // No Random Forest, 3-hour forecast, or extrapolated water level is used.
+  function showFloodAlert(level, rateCmMin) {
     const card=el("floodAlertCard"), text=el("floodAlertText");
     if (!card || !text) return;
+    const levelOut=el("floodAlertLevel"), rateOut=el("floodAlertRate");
     const valid=typeof level==="number" && Number.isFinite(level) && level>=0;
-    const status=!valid ? ["--","unknown"]
+    const rateValid=typeof rateCmMin==="number" && Number.isFinite(rateCmMin);
+    if(levelOut)levelOut.textContent=valid?level.toFixed(1)+" cm":"--";
+    if(rateOut)rateOut.textContent=valid&&rateValid
+      ?(rateCmMin>0?"+":"")+rateCmMin.toFixed(2)+" cm/phút"
+      :"Đang tính...";
+    const fastRise=rateValid && rateCmMin>=1;
+    const status=!valid ? ["Chưa có dữ liệu","unknown"]
       :level>7 ? ["Ngập nghiêm trọng","critical"]
       :level>5 ? ["Ngập cao","high"]
       :level>=3 ? ["Đang ngập","flooding"]
+      :fastRise ? ["Nước dâng nhanh","high"]
       :["Không ngập","safe"];
     text.textContent=status[0];
     card.className="card flood-alert flood-alert--"+status[1];
@@ -204,7 +214,9 @@
       obstacleStatus.style.display = obstacle === "suspected" ? "" : "none";
     }
     aiLevel.textContent = valid ? ai.levelCm.toFixed(1) : "--";
-    showFloodAlert(valid ? ai.levelCm : null);
+    // A suspected obstruction is not reliable evidence of flooding.
+    showFloodAlert(valid && ai.obstacle!=="suspected" ? ai.levelCm : null,
+      valid && ai.obstacle!=="suspected" && typeof ai.rateCmMin==="number" ? ai.rateCmMin : null);
     const method = ai && ai.method === "yolo" ? "YOLO Segmentation" : "OpenCV";
     aiStatus.textContent = fresh ? (method + " • " + (labels[ai.status] || "Chưa có dữ liệu AI")) : labels.offline;
     aiConfidence.textContent = valid && Number.isFinite(ai.confidence) ?

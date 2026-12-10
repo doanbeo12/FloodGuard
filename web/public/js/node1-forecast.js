@@ -25,15 +25,8 @@
       const d=await res.json();
       const live=d.online===true;
       const rain3=live?rainDecision(d,3):null;
-      // Flood conclusion only when a validated model OR current AI measurement
-      // supports it. No fabricated negative for unavailable camera measurements.
-      const fp=live?d.model?.probabilities?.flood3:null;
-      const ai=live?d.water?.currentCm:null;
-      const flood=typeof fp==="number"?fp>=0.35:
-        typeof ai==="number"&&Number.isFinite(ai)?ai>=7:null;
-      set("forecastState",live?"Dự báo":"Ngoại tuyến");
+      set("forecastState",live?"Dự báo mưa":"Ngoại tuyến");
       set("forecastRain3h",rain3===null?"--":rain3?"Có mưa":"Không mưa");
-      set("forecastFlood3h",flood===null?"--":flood?"Có ngập":"Không ngập");
       for(const hours of [1,2,3]){
         const result=live?rainDecision(d,hours):null;
         set("forecast"+hours,result===null?"--":result?"Có mưa":"Không mưa");
@@ -41,7 +34,7 @@
       }
     }catch(err){
       set("forecastState","Ngoại tuyến");
-      for(const id of ["forecastRain3h","forecastFlood3h","forecast1","forecast2","forecast3"])set(id,"--");
+      for(const id of ["forecastRain3h","forecast1","forecast2","forecast3"])set(id,"--");
       console.warn("[FloodGuard forecast]",err.message||err);
     }finally{clearTimeout(watchdog);busy=false;schedule();}
   }
