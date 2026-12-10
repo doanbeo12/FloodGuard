@@ -14,7 +14,7 @@ from tkinter import messagebox
 
 import cv2
 
-from relay import discover_camera_url
+from relay import discover_camera_url, snapshot_url
 from snapshot_reader import fetch_snapshot
 
 CONFIG = Path(__file__).with_name("camera-ai.json")
@@ -25,8 +25,8 @@ class CalibrationApp:
     def __init__(self, root):
         self.root = root
         self.root.title("FloodGuard AI Calibration - 0 / 5 / 10 cm")
-        self.root.geometry("820x720")
-        self.root.minsize(640, 570)
+        self.root.geometry("820x620")
+        self.root.minsize(640, 500)
         self.cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
         self.step = 0
         self.mode = "point"
@@ -104,7 +104,8 @@ class CalibrationApp:
 
         def job():
             try:
-                url = discover_camera_url()
+                url = snapshot_url(discover_camera_url())
+                # Firmware serves MJPEG on :80/stream but JPEG snapshots on :81/capture.
                 # Conservative timeout and no extra preflight snapshot.
                 image = fetch_snapshot(url, timeout=15)
                 self.result_queue.put(("ok", image, url))
