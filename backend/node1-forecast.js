@@ -146,10 +146,11 @@ function forecast() {
     onsetNote:"Khoảng nguy cơ theo quy tắc cảm biến, không phải thời điểm mưa đã được kiểm định",
     byHorizon:base.horizons.map(hours=>{
       const mayRain=rainNow||(onsetHours!==null&&onsetHours<=hours);
+      const valid=rainNow||score!==null;
       return {simHours:hours,realMinutes:hours,
-        status:mayRain?"RAIN":"NO_RAIN",
-        risk:mayRain,
-        outlook:mayRain?"Mưa":"Không mưa"};
+        status:!valid?"INSUFFICIENT_DATA":mayRain?"RAIN":"NO_RAIN",
+        risk:valid?mayRain:null,
+        outlook:!valid?null:mayRain?"Mưa":"Không mưa"};
     })
   };
   // Short-term AI level tendency only. Long horizon extrapolation is intentionally
