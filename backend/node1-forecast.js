@@ -69,10 +69,13 @@ function scoreDewSpread(spread,slope) {
 }
 function scoreWind(rpm,slope,baseline) {
   if(!finite(rpm))return 0;
-  let s=0;
+  // Experimental RPM bands: a sustained nonzero rotation must be reflected
+  // in the score even when the rolling baseline adapts and slope becomes zero.
+  // RPM is NOT calibrated wind speed (m/s); thresholds are for the demo only.
+  let s=rpm>=150?6:rpm>=100?5:rpm>=50?3:rpm>=20?1:0;
   const ratio=finite(baseline)&&baseline>10?rpm/baseline:null;
   if(finite(ratio)){if(ratio>=2)s+=8;else if(ratio>=1.5)s+=6;else if(ratio>=1.2)s+=3;}
-  if(slope>=20)s+=7;else if(slope>=10)s+=5;else if(slope>=3)s+=2;
+  if(finite(slope)){if(slope>=20)s+=7;else if(slope>=10)s+=5;else if(slope>=3)s+=2;}
   return clamp(s,0,15);
 }
 function riskLabel(score) {
