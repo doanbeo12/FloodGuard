@@ -20,9 +20,7 @@
       if(!res.ok)throw Error("HTTP "+res.status);
       const d=await res.json();
       const live=d.online===true;
-      const rain3=rainDecision(d,3);
       set("forecastState",live?"Quy tắc cảm biến":"Ngoại tuyến");
-      set("forecastRain3h",rain3);
       for(const hours of [1,2,3]){
         const result=rainDecision(d,hours);
         set("forecast"+hours,result);
@@ -30,7 +28,7 @@
       }
     }catch(err){
       set("forecastState","Lỗi kết nối");
-      for(const id of ["forecastRain3h","forecast1","forecast2","forecast3"])set(id,"Không mưa");
+      for(const id of ["forecast1","forecast2","forecast3"])set(id,"Không mưa");
       for(const hours of [1,2,3])set("forecastIcon"+hours,"☀️");
       console.warn("[FloodGuard forecast]",err.message||err);
     }finally{clearTimeout(watchdog);busy=false;schedule();}
