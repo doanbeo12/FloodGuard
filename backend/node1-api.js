@@ -159,6 +159,33 @@ function attachNode1Api(app) {
       res.status(503).json({error:"history_unavailable"});
     }
   });
+  // Recent Node 1 telemetry for the history card (stored MySQL readings only).
+  app.get("/api/node1/history", async (req, res) => {
+    res.set({"Cache-Control":"no-store","Access-Control-Allow-Origin":"*"});
+    if (!SAVE_MYSQL) return res.json({available:false,items:[]});
+    const limit=[10,20,50].includes(Number(req.query.limit))?Number(req.query.limit):20;
+    try {
+      const [rows]=await pool.execute(
+        "SELECT received_at, temperature_c, humidity_pct, pressure_hpa, wind_rpm, " +
+        "raining, rain_tips_interval, jsn_level_cm, ai_level_cm, ai_valid " +
+        "FROM node1_telemetry ORDER BY received_at DESC, id DESC LIMIT ?", [limit]
+      );
+      const toNum=v=>v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v);
+      const items=rows.map(row=>({
+        at:row.received_at instanceof Date?row.received_at.toISOString():String(row.received_at),
+        temperatureC:toNum(row.temperature_c),humidityPct:toNum(row.humidity_pct),
+        pressureHpa:toNum(row.pressure_hpa),windRpm:toNum(row.wind_rpm),
+        raining:row.raining===1||row.raining===true,
+        rainTipsInterval:toNum(row.rain_tips_interval),
+        jsnLevelCm:toNum(row.jsn_level_cm),
+        cameraLevelCm:row.ai_valid===1||row.ai_valid===true?toNum(row.ai_level_cm):null
+      }));
+      res.json({available:true,count:items.length,items});
+    }catch(err){
+      console.error("[NODE1] history:",err.code||"",err.message);
+      res.status(503).json({error:"history_unavailable"});
+    }
+  });
   // Operational status only: no credentials, host or database name in response.
   app.get("/api/node1/storage-status",(_req,res)=>{
     res.set({"Cache-Control":"no-store","Access-Control-Allow-Origin":"*"})
