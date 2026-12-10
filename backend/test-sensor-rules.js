@@ -38,5 +38,6 @@ try{
   assert.equal(predictor.forecast().rain.rainingNow,true);
   clock+=31000;
   assert.equal(predictor.forecast().online,false,"Stale sensor must be offline");
+  assert.equal(predictor.forecast().rain,null,"Offline must not imply no rain");
   console.log("PASS: initial baseline, dry, high-risk, active rain, offline");
 }finally{Date.now=realNow;}
