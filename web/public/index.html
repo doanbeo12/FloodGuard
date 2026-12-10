@@ -15,10 +15,9 @@
 
     <section class="grid highlights">
       <article class="card primary">
-        <div class="label">MỰC NƯỚC AI</div>
+        <div class="label">MỰC NƯỚC</div>
         <div class="big"><span id="cameraAiLevel">--</span> <small>cm</small></div>
         <div id="cameraAiStatus" class="sub">Đang chờ kết quả</div>
-        <div class="meta"><span>Độ tin cậy</span><strong id="cameraAiConfidence">--</strong></div>
         <div class="meta"><span>Cập nhật</span><strong id="cameraAiUpdated">--</strong></div>
       </article>
       <article class="card">
@@ -31,7 +30,7 @@
       <article class="card flood-alert" id="floodAlertCard" aria-live="polite">
         <div class="label">CẢNH BÁO NGẬP</div>
         <div class="big flood-alert-value" id="floodAlertText">--</div>
-        <div class="meta"><span>Mực nước hiện tại (AI)</span><strong id="floodAlertLevel">--</strong></div>
+        <div class="meta"><span>Mực nước hiện tại</span><strong id="floodAlertLevel">--</strong></div>
         <div class="meta"><span>Tốc độ thay đổi thực đo</span><strong id="floodAlertRate">--</strong></div>
       </article>
     </section>
@@ -80,16 +79,16 @@
         </div>
       </div>
       <article class="card level-chart-card">
-        <div class="level-chart-legend"><span class="level-legend-jsn">Mực nước JSN</span><span class="level-legend-ai">Mực nước AI</span><span class="level-chart-unit">cm</span></div>
+        <div class="level-chart-legend"><span class="level-legend-jsn">Mực nước JSN</span><span class="level-legend-ai">Mực nước camera</span><span class="level-chart-unit">cm</span></div>
         <svg id="levelHistoryChart" role="img" aria-label="Đồ thị lịch sử mực nước theo thời gian" viewBox="0 0 1000 280" preserveAspectRatio="none"></svg>
         <div id="levelChartStatus" class="hint">Đang tải dữ liệu...</div>
       </article>
     </section>
-    <footer>FloodGuard • Node 1 · ESP32 · A7680C · Camera AI</footer>
+    <footer>FloodGuard • Node 1 · ESP32 · A7680C · Camera</footer>
   </main>
   <script src="/config.js"></script>
   <script src="js/node1-dashboard.js?v=live-refresh-2"></script>
-  <script src="js/camera-view.js?v=realtime-flood-warning-1"></script>
+  <script src="js/camera-view.js?v=clean-water-card-20261210-1"></script>
   <script src="js/node1-forecast.js?v=forecast-validity-20261210-1"></script>
   <script src="js/node1-level-chart.js?v=level-chart-1"></script>
 </body>

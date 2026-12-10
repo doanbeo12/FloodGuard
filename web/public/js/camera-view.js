@@ -4,7 +4,7 @@
   const image = el("cameraLiveImage"), placeholder = el("cameraOfflineText");
   const badge = el("cameraLiveBadge"), updated = el("cameraLastFrame");
   const aiLevel = el("cameraAiLevel"), aiStatus = el("cameraAiStatus");
-  const aiConfidence = el("cameraAiConfidence"), aiUpdated = el("cameraAiUpdated");
+  const aiUpdated = el("cameraAiUpdated");
   const obstacleStatus = el("cameraObstacleStatus");
   if (!image || !placeholder || !badge || !updated) return;
 
@@ -12,12 +12,12 @@
   const POLL_MS = 1000;
   const STALE_MS = 15000; // Mirrors backend/camera-http.js
   const labels = {
-    ok: "Đã nhận diện (thử nghiệm)",
+    ok: "Đã cập nhật",
     uncalibrated: "Chưa hiệu chuẩn",
     not_detected: "Không thấy ranh giới nước",
     out_of_range: "Ngoài phạm vi 0–10 cm",
-    low_confidence: "Độ tin cậy thấp",
-    offline: "AI ngoại tuyến",
+    low_confidence: "Chưa xác định được mực nước",
+    offline: "Camera ngoại tuyến",
     error: "Lỗi đo mực nước"
   };
   let currentURL = null, lastFrameKey = null, lastFrameAt = 0;
@@ -144,7 +144,7 @@
     overlay.addEventListener("pointercancel",release);
     save.addEventListener("click",async()=>{
       if(!geometry)return;
-      const key=window.prompt("Nhập khóa hiệu chuẩn Camera AI:");
+      const key=window.prompt("Nhập khóa hiệu chuẩn camera:");
       if(!key)return;
       save.disabled=true;message.textContent="Đang lưu...";
       try{
@@ -217,10 +217,7 @@
     // A suspected obstruction is not reliable evidence of flooding.
     showFloodAlert(valid && ai.obstacle!=="suspected" ? ai.levelCm : null,
       valid && ai.obstacle!=="suspected" && typeof ai.rateCmMin==="number" ? ai.rateCmMin : null);
-    const method = ai && ai.method === "yolo" ? "YOLO Segmentation" : "OpenCV";
-    aiStatus.textContent = fresh ? (method + " • " + (labels[ai.status] || "Chưa có dữ liệu AI")) : labels.offline;
-    aiConfidence.textContent = valid && Number.isFinite(ai.confidence) ?
-      Math.round(ai.confidence * 100) + "% (ước lượng)" : "--";
+    aiStatus.textContent = fresh ? (labels[ai.status] || "Chưa có dữ liệu") : labels.offline;
     aiUpdated.textContent = valid ? new Date(ai.at).toLocaleTimeString("vi-VN", {hour12:false}) : "--";
   }
 
