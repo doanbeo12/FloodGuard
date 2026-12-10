@@ -205,11 +205,24 @@ def read_snapshot(session, url):
 
 
 def calibration_worker(detector, stop):
-    """Synchronize movable ruler geometry, persist it locally, and apply without restarting."""
+    """Sync ruler geometry without ever replacing real 0/5/10 cm anchors with null."""
     from pathlib import Path
     from water_level_ai import CONFIG_PATH
     if detector is None:
         return
+
+    def has_complete_anchors(config):
+        if not isinstance(config, dict):
+            return False
+        anchors = config.get("anchors")
+        if not isinstance(anchors, list) or len(anchors) != 3:
+            return False
+        if [a.get("cm") for a in anchors] != [0, 5, 10]:
+            return False
+        ys = [a.get("y") for a in anchors]
+        return (all(isinstance(y, (int, float)) and not isinstance(y, bool)
+                    for y in ys) and 0 <= ys[2] < ys[1] < ys[0] <= 1)
+
     session = requests.Session()
     session.headers.update({"X-Camera-Key": STREAM_KEY})
     url = HTTP_BASE + "/camera/calibration/relay"
@@ -217,27 +230,35 @@ def calibration_worker(detector, stop):
         try:
             response = session.get(url, timeout=(3, 5))
             response.raise_for_status()
-            state = response.json()
-            geometry = state.get("geometry")
-            if geometry is None:
-                current = detector.config
-                response = session.post(url, json={"roi": current["roi"], "anchors": current["anchors"]},
-                                        timeout=(3, 5))
+            geometry = response.json().get("geometry")
+            current = detector.config
+            local_ready = bool(current.get("calibrated")) and has_complete_anchors(current)
+
+            # The local camera is authoritative if the server lost its anchors.
+            # A fresh backend can recover them from camera-ai.json.
+            if geometry is None or (local_ready and not has_complete_anchors(geometry)):
+                response = session.post(
+                    url, json={"roi": current["roi"], "anchors": current["anchors"]},
+                    timeout=(3, 5))
                 response.raise_for_status()
                 geometry = response.json().get("geometry")
-            if geometry and geometry != {
-                "roi": detector.config.get("roi"), "anchors": detector.config.get("anchors")
-            }:
-                updated = dict(detector.config)
-                updated["roi"] = geometry["roi"]
-                updated["anchors"] = geometry["anchors"]
-                config_path = Path(CONFIG_PATH)
-                tmp = config_path.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
-                tmp.replace(config_path)
-                detector.config = updated
-                detector.history.clear()
-                print("[CALIBRATION] Ruler moved and saved to camera-ai.json", flush=True)
+
+            # An uncalibrated backend must NEVER overwrite valid local markers.
+            if has_complete_anchors(geometry):
+                if geometry != {"roi": current.get("roi"), "anchors": current.get("anchors")} or not current.get("calibrated"):
+                    updated = dict(current)
+                    updated["roi"] = geometry["roi"]
+                    updated["anchors"] = geometry["anchors"]
+                    updated["calibrated"] = True
+                    config_path = Path(CONFIG_PATH)
+                    tmp = config_path.with_suffix(".json.tmp")
+                    tmp.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp.replace(config_path)
+                    detector.config = updated
+                    detector.history.clear()
+                    print("[CALIBRATION] Valid ruler geometry synchronized and saved", flush=True)
+            elif local_ready:
+                print("[CALIBRATION] Ignoring backend geometry without 0/5/10 cm anchors", flush=True)
         except Exception as exc:
             print("[CALIBRATION] Sync:", str(exc)[:180], flush=True)
         stop.wait(5)
