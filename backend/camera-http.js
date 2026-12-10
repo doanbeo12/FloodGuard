@@ -12,6 +12,39 @@ let aiAt = 0;
 let accepted = 0;
 let calibration = null, calibrationVersion = 0;
 const calibrationKey = process.env.CAMERA_CALIBRATION_KEY || "";
+
+// The flood warning uses only observed AI water levels and their recent rise rate.
+// Keep samples in memory; never turn a measured level into a future forecast.
+const AI_RATE_WINDOW_MS = 60000;
+const AI_RATE_MIN_SPAN_MS = 20000;
+const AI_RATE_MAX_POINTS = 150;
+let aiLevelHistory = [];
+
+function median(values) {
+  const sorted = values.slice().sort((a,b)=>a-b);
+  const n = sorted.length;
+  return n % 2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
+}
+
+function currentRiseRate(now) {
+  const points = aiLevelHistory.filter(p=>now-p.at<=AI_RATE_WINDOW_MS);
+  if (points.length<4 || points[points.length-1].at-points[0].at<AI_RATE_MIN_SPAN_MS) return null;
+  const first=points.slice(0,Math.min(3,Math.floor(points.length/2)));
+  const last=points.slice(-Math.min(3,Math.floor(points.length/2)));
+  const t0=median(first.map(p=>p.at)), t1=median(last.map(p=>p.at));
+  if (t1-t0<10000) return null;
+  const delta=median(last.map(p=>p.levelCm))-median(first.map(p=>p.levelCm));
+  const rate=delta/((t1-t0)/60000);
+  if (!Number.isFinite(rate)) return null;
+  return Math.abs(rate)<0.2 ? 0 : Math.round(rate*100)/100;
+}
+
+function rememberLevel(levelCm,method,now) {
+  const last=aiLevelHistory[aiLevelHistory.length-1];
+  if (last && (now-last.at>20000 || last.method!==method)) aiLevelHistory=[];
+  aiLevelHistory.push({levelCm,method,at:now});
+  aiLevelHistory=aiLevelHistory.filter(p=>now-p.at<=AI_RATE_WINDOW_MS).slice(-AI_RATE_MAX_POINTS);
+}
 function keyMatches(expected, supplied) {
   const a=Buffer.from(expected),b=Buffer.from(supplied || "");
   return !!expected && a.length===b.length && crypto.timingSafeEqual(a,b);
@@ -72,6 +105,7 @@ function attachCameraHttp(app) {
       return Math.abs(a.y-transformed)>eps;
     }))return res.status(400).json({error:"markers_must_follow_ruler"});
     calibration={roi:next,anchors:candidate.anchors};
+    aiLevelHistory=[]; // ROI changes can otherwise look like a sudden water rise.
     calibrationVersion++;
     res.set("Cache-Control","no-store").json({ok:true,version:calibrationVersion});
   });
@@ -87,6 +121,7 @@ function attachCameraHttp(app) {
     // Promote the local calibrated geometry only while the server is uncalibrated.
     if (!calibration || (!hasCalibratedMarkers(calibration) && hasCalibratedMarkers(req.body))) {
       calibration={roi:req.body.roi,anchors:req.body.anchors};
+      aiLevelHistory=[];
       calibrationVersion++;
     }
     res.set("Cache-Control","no-store").json({ok:true,version:calibrationVersion,geometry:calibration});
@@ -119,7 +154,8 @@ function attachCameraHttp(app) {
           levelCm:valid?Math.round(v.levelCm*100)/100:null,
           confidence:valid?Math.round(v.confidence*100)/100:null,
           at:Date.now()};
-    aiAt=Date.now();
+    aiAt=ai.at;
+    if (valid && ai.obstacle!=="suspected") rememberLevel(ai.levelCm,ai.method,ai.at);
     res.set("Cache-Control","no-store").json({ok:true});
   });
   app.get("/camera/latest.jpg",(req,res)=>{
@@ -133,7 +169,10 @@ function attachCameraHttp(app) {
     res.set({"Cache-Control":"no-store","Access-Control-Allow-Origin":"*"})
        .json({online,lastFrameAt:jpegAt||null,ageMs:jpegAt?now-jpegAt:null,
          transport:"http",seq:accepted,
-         ai:ai&&now-aiAt<=STALE_MS?ai:{type:"ai",status:"offline",levelCm:null}});
+         ai:ai&&now-aiAt<=STALE_MS
+           ? {...ai,rateCmMin:ai.status==="ok"&&ai.obstacle!=="suspected"?currentRiseRate(now):null,
+              rateWindowSeconds:AI_RATE_WINDOW_MS/1000}
+           : {type:"ai",status:"offline",levelCm:null,rateCmMin:null}});
   });
 }
 module.exports={attachCameraHttp};
