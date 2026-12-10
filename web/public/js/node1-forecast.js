@@ -5,13 +5,11 @@
   let busy=false,timer=null,stopped=false;
   function schedule(ms=3000){if(timer!==null)clearTimeout(timer);if(!stopped)timer=setTimeout(refresh,ms);}
   function rainDecision(d,hours){
-    if(d.rain?.rainingNow===true)return true;
-    const p=d.model?.probabilities?.["rain"+hours];
-    if(typeof p==="number"&&Number.isFinite(p))return p>=0.35;
-    // Hour 1 has no trained RF yet. Use existing sensor trend score,
-    // not another horizon's RF probability or an invented model output.
-    if(hours===1&&typeof d.rain?.score==="number")return d.rain.score>=3;
-    return null;
+    if(d.rain?.rainingNow===true)return "Đang mưa";
+    if(d.ready!==true || d.method!=="SENSOR_TREND_RULE_V1")return null;
+    const item=d.rain?.byHorizon?.find(x=>x.simHours===hours);
+    if(!item || typeof item.risk!=="boolean")return null;
+    return item.risk?"Có nguy cơ mưa":"Ít dấu hiệu mưa";
   }
   async function refresh(){
     if(busy||stopped)return;
@@ -25,12 +23,12 @@
       const d=await res.json();
       const live=d.online===true;
       const rain3=live?rainDecision(d,3):null;
-      set("forecastState",live?"Dự báo mưa":"Ngoại tuyến");
-      set("forecastRain3h",rain3===null?"--":rain3?"Có mưa":"Không mưa");
+      set("forecastState",live?"Quy tắc cảm biến":"Ngoại tuyến");
+      set("forecastRain3h",rain3===null?"--":rain3);
       for(const hours of [1,2,3]){
         const result=live?rainDecision(d,hours):null;
-        set("forecast"+hours,result===null?"--":result?"Có mưa":"Không mưa");
-        set("forecastIcon"+hours,result===null?"☁️":result?"🌧️":"☀️");
+        set("forecast"+hours,result===null?"--":result);
+        set("forecastIcon"+hours,result===null?"☁️":result==="Đang mưa"?"🌧️":result==="Có nguy cơ mưa"?"🌦️":"☀️");
       }
     }catch(err){
       set("forecastState","Ngoại tuyến");

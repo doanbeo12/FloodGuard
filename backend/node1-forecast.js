@@ -7,7 +7,6 @@ const MAX_AGE_MS = 30000;
 const MIN_HISTORY_MS = 120000;
 const SIM_HOURS_PER_REAL_MINUTE = 1;
 const records = [];
-const randomForest = require("./node1-rf");
 
 const finite = x => typeof x==="number" && Number.isFinite(x);
 const clamp = (x,min,max)=>Math.min(max,Math.max(min,x));
@@ -19,6 +18,8 @@ function observe(d) {
     humidityPct:finite(d.humidityPct)?d.humidityPct:null,
     pressureHpa:finite(d.pressureHpa)?d.pressureHpa:null,
     windRpm:finite(d.windRpm)?d.windRpm:null,
+    dewSpreadC:finite(d.temperatureC)&&finite(d.humidityPct)&&d.humidityPct>0?
+      d.temperatureC-dewpointC(d.temperatureC,d.humidityPct):null,
     rainTipsTotal:finite(d.rainTipsTotal)?d.rainTipsTotal:null,
     rainTipsInterval:finite(d.rainTipsInterval)?d.rainTipsInterval:null,
     raining:d.raining===true, rainPlateWet:d.rainPlateWet===true,
@@ -49,6 +50,38 @@ function dewpointC(t,rh) {
   const a=17.62,b=243.12,g=Math.log(rh/100)+a*t/(b+t);
   return b*g/(a-g);
 }
+// Quy tắc chấm điểm 0-100 của đề tài nghiên cứu khoa học; đây KHÔNG phải xác suất mưa.
+function scoreHumidity(rh, slope) {
+  let s=0;
+  if(rh>=90)s+=16; else if(rh>=85)s+=12; else if(rh>=78)s+=8; else if(rh>=70)s+=4;
+  if(slope>=0.6)s+=14; else if(slope>=0.3)s+=10; else if(slope>=0.12)s+=6; else if(slope>0)s+=2;
+  return clamp(s,0,30);
+}
+function scorePressure(slope) {
+  const fall=-slope;
+  return fall>=0.30?30:fall>=0.18?25:fall>=0.10?20:fall>=0.05?12:fall>0?5:0;
+}
+function scoreDewSpread(spread,slope) {
+  let s=spread<=1?16:spread<=2?13:spread<=3?9:spread<=4.5?5:0;
+  const closing=-slope;
+  if(closing>=0.25)s+=9; else if(closing>=0.12)s+=6; else if(closing>0.03)s+=3;
+  return clamp(s,0,25);
+}
+function scoreWind(rpm,slope,baseline) {
+  if(!finite(rpm))return 0;
+  let s=0;
+  const ratio=finite(baseline)&&baseline>10?rpm/baseline:null;
+  if(finite(ratio)){if(ratio>=2)s+=8;else if(ratio>=1.5)s+=6;else if(ratio>=1.2)s+=3;}
+  if(slope>=20)s+=7;else if(slope>=10)s+=5;else if(slope>=3)s+=2;
+  return clamp(s,0,15);
+}
+function riskLabel(score) {
+  return score>=76?"VERY_HIGH":score>=56?"HIGH":score>=31?"MEDIUM":"LOW";
+}
+function onsetFromScore(score) {
+  // Chỉ là khoảng cảnh báo theo quy ước demo, chưa kiểm định thời điểm mưa.
+  return score>=76?1:score>=56?2:score>=40?3:null;
+}
 function forecast() {
   const now=Date.now();
   const last=records.at(-1);
@@ -64,42 +97,60 @@ function forecast() {
     limitations:["Chỉ dự báo mô phỏng dựa trên cảm biến, không phải dự báo thời tiết/triều thực tế",
       "Chưa có Node triều; không dự báo biên độ hoặc đỉnh triều"]};
   if(!fresh)return {...base,ready:false,reason:"NODE_OFFLINE",rain:null,water:null,
-    model:{ready:false,modelsAvailable:randomForest.predict(records).modelsAvailable}};
+    method:"SENSOR_TREND_RULE_V1"};
   const p=trend("pressureHpa"),h=trend("humidityPct");
   const waterTrend=trend("aiLevelCm",5*60000);
   const rh=last.humidityPct, temp=last.temperatureC, dp=dewpointC(temp,rh);
   const spread=dp===null?null:temp-dp;
   const enough=historyMinutes>=2 && finite(rh) && finite(last.pressureHpa) && p && h;
-  // Heuristic risk signals, NOT calibrated probability:
-  // humid air, small dew-point depression, falling pressure, rising humidity.
-  const rainNow=last.raining||last.rainPlateWet;
-  let score=null,signals=[];
-  if(enough){
-    score=0;
-    if(rh>=85){score+=2;signals.push("Độ ẩm cao");}
-    else if(rh>=75){score+=1;signals.push("Độ ẩm tăng tiệm cận bão hòa");}
-    if(spread!==null && spread<=3){score+=2;signals.push("Nhiệt độ gần điểm sương");}
-    if(p.perMinute<=-0.08){score+=2;signals.push("Áp suất giảm");}
-    else if(p.perMinute<=-0.025){score+=1;signals.push("Áp suất có xu hướng giảm");}
-    if(h.perMinute>=0.2){score+=1;signals.push("Độ ẩm tăng");}
+  // Chỉ dựa trên số đo trước và tại thời điểm hiện tại; không sử dụng dữ liệu tương lai.
+  const rainNow=last.raining||last.rainPlateWet||(finite(last.rainTipsInterval)&&last.rainTipsInterval>0);
+  const dewTrend=trend("dewSpreadC");
+  const windTrend=trend("windRpm");
+  const tempTrend=trend("temperatureC");
+  const windValues=records.filter(r=>now-r.at<=5*60000&&finite(r.windRpm)).map(r=>r.windRpm);
+  const windBaseline=windValues.length?mean(windValues.slice(0,Math.max(1,Math.floor(windValues.length/2)))):null;
+  let score=null,components=null,signals=[];
+  if(enough&&finite(spread)){
+    components={
+      humidity:scoreHumidity(rh,h.perMinute),
+      pressure:scorePressure(p.perMinute),
+      dew_spread:scoreDewSpread(spread,dewTrend?dewTrend.perMinute:0),
+      wind:scoreWind(last.windRpm,windTrend?windTrend.perMinute:0,windBaseline),
+      temperature_support:tempTrend&&tempTrend.perMinute<=-0.15?5:
+        tempTrend&&tempTrend.perMinute<=-0.05?2:0
+    };
+    score=clamp(Object.values(components).reduce((a,b)=>a+b,0),0,100);
+    if(rh>=85)signals.push("Độ ẩm cao");
+    if(spread<=3)signals.push("Nhiệt độ gần điểm sương");
+    if(p.perMinute<=-0.05)signals.push("Áp suất giảm");
+    if(h.perMinute>=0.12)signals.push("Độ ẩm tăng");
+    if(windTrend&&windTrend.perMinute>=3)signals.push("Gió tăng");
   }
+  const onsetHours=score===null?null:onsetFromScore(score);
+  const risk=score===null?"INSUFFICIENT_DATA":riskLabel(score);
   const rain={
-    status:rainNow?"RAINING":enough?(score>=5?"HIGH":score>=3?"WATCH":"LOW"):"INSUFFICIENT_DATA",
+    status:rainNow?"RAINING":risk,
     rainingNow:rainNow,
-    score:enough?score:null,
+    score, scoreMax:100, riskScore:score, riskLabel:risk,
+    scoreComponents:components,
     signals:rainNow?["Cảm biến đang ghi nhận mưa",...signals]:signals,
     pressureTrendHpaPerMin:p?round(p.perMinute,3):null,
     humidityTrendPctPerMin:h?round(h.perMinute,3):null,
     dewPointC:dp===null?null:round(dp),
-    // A model without validated onset labels cannot claim exact rain start time.
     predictedRainStart:null,
-    onsetNote:"Chưa đủ cơ sở xác định chính xác thời điểm bắt đầu mưa",
-    byHorizon:base.horizons.map(hours=>({
-      simHours:hours,realMinutes:hours,
-      outlook:rainNow?"Đang có mưa":!enough?"Chưa đủ dữ liệu":
-        score>=5?"Tín hiệu thuận lợi cho mưa":
-        score>=3?"Có dấu hiệu cần theo dõi":"Chưa thấy dấu hiệu mưa rõ"
-    }))
+    expectedOnset:rainNow?{minSimHours:0,maxSimHours:0,label:"NOW"}:
+      onsetHours===null?null:{minSimHours:onsetHours===1?0:onsetHours-1,
+        maxSimHours:onsetHours,label:"WITHIN_"+onsetHours+"H"},
+    onsetNote:"Khoảng nguy cơ theo quy tắc cảm biến, không phải thời điểm mưa đã được kiểm định",
+    byHorizon:base.horizons.map(hours=>{
+      const mayRain=rainNow||onsetHours!==null&&onsetHours<=hours;
+      return {simHours:hours,realMinutes:hours,
+        status:rainNow?"RAINING":score===null?"INSUFFICIENT_DATA":mayRain?"WATCH":"LOW",
+        risk:score===null?null:mayRain,
+        outlook:rainNow?"Đang có mưa":score===null?"Chưa đủ dữ liệu":
+          mayRain?"Có nguy cơ mưa":"Chưa có dấu hiệu mưa rõ"};
+    })
   };
   // Short-term AI level tendency only. Long horizon extrapolation is intentionally
   // prohibited: extending 3-minute trends 24–64 simulated hours invents precision.
@@ -113,33 +164,13 @@ function forecast() {
       estimatedCm:null,status:"NOT_AVAILABLE",
       note:"Chưa có mô hình chu kỳ được kiểm định cho chân trời dài"}))
   };
-  // A forecast requires a trained Random Forest; never present a sensor
-  // threshold heuristic as a machine-learning forecast.
-  const model=randomForest.predict(records);
-  const risk=p=>typeof p!=="number"?"INSUFFICIENT_DATA":
-    p>=0.65?"HIGH":p>=0.35?"WATCH":"LOW";
-  const probabilities=model.probabilities;
-  const rain3h=rainNow?"RAINING":risk(probabilities.rain3);
-  const flood3h=risk(probabilities.flood3);
-  rain.status=rain3h;
-  rain.byHorizon=base.horizons.map(hours=>{
-    const prob=probabilities["rain"+hours];
-    const level=risk(prob);
-    return {simHours:hours,realMinutes:hours,status:level,
-      outlook:level==="HIGH"?"Nguy cơ mưa cao":
-        level==="WATCH"?"Có khả năng mưa":
-        level==="LOW"?"Ít dấu hiệu mưa":"Chưa có mô hình"};
-  });
-  const nearTerm={simHours:3,realMinutes:3,rainRisk:rain3h,
-    floodRisk:flood3h,waterCm:finite(waterValue)?round(waterValue,2):null,
+  const nearTerm={simHours:3,realMinutes:3,rainRisk:rain.status,
+    floodRisk:null,waterCm:finite(waterValue)?round(waterValue,2):null,
     waterTrend:water.status};
-  const trained=["rain1","rain2","rain3"].some(name=>model.modelsAvailable.includes(name));
-  const hasResult=rainNow || Object.keys(probabilities).length>0;
-  return {...base,ready:trained&&hasResult,
-    reason:!trained?"MODEL_NOT_TRAINED":!hasResult?"INSUFFICIENT_FEATURES":null,
-    rain,water,nearTerm,model:{
-      ready:trained,modelsAvailable:model.modelsAvailable,
-      trainedOn:model.trainedOn,metrics:model.metrics,probabilities:model.probabilities
-    },tide:{available:false,reason:"NO_TIDE_SENSOR"}};
+  return {...base,ready:enough&&score!==null,
+    reason:enough&&score!==null?null:"INSUFFICIENT_SENSOR_HISTORY",
+    method:"SENSOR_TREND_RULE_V1",rain,water,nearTerm,
+    tide:{available:false,reason:"NO_TIDE_SENSOR"}};
+
 }
 module.exports={observe,forecast};
