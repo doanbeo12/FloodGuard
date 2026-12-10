@@ -84,3 +84,21 @@
 .rain-score-track{height:9px;border-radius:999px;background:#e8eff5;overflow:hidden;margin-bottom:17px}
 .rain-score-track>div{height:100%;width:0;background:#1683a3;border-radius:inherit;transition:width .25s ease}
 .rain-score-note{line-height:1.5;margin:15px 0 0}
+
+/* Recent Node 1 telemetry history */
+.node-history-section{margin-top:28px}
+.node-history-head{flex-wrap:wrap}
+.node-history-head h2{font-size:22px}
+.node-history-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.node-history-actions button{border:1px solid #cbd8e4;border-radius:9px;background:#f4f8fc;color:#165375;padding:8px 12px;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.node-history-actions button:hover{background:#e9f2f9}
+.node-history-actions button:disabled{opacity:.5;cursor:wait}
+.node-history-scroll{width:100%;overflow-x:auto}
+.node-history-table{border-collapse:collapse;width:100%;min-width:940px;font-size:13px;font-variant-numeric:tabular-nums}
+.node-history-table th,.node-history-table td{padding:11px 10px;text-align:left;border-bottom:1px solid #e8eef5;white-space:nowrap}
+.node-history-table th{background:#f3f7fb;color:#465d74;font-weight:700}
+.node-history-table tbody tr:nth-child(even){background:#fafcfe}
+.node-history-table tbody tr:hover{background:#f0f7fc}
+.node-history-table .node-history-empty{text-align:center;color:#718196;padding:28px}
+.node-history-footnote{margin:12px 0 0}
+@media(max-width:620px){.node-history-head h2{font-size:19px}.node-history-card{padding:18px 12px}}

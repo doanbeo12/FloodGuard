@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FloodGuard – Giám sát ngập</title>
-  <link rel="stylesheet" href="css/node1.css?v=rain-score-card-20261210-1">
+  <link rel="stylesheet" href="css/node1.css?v=node1-history-card-20261211-1">
 </head>
 <body>
   <main class="wrap">
@@ -97,6 +97,34 @@
         <div id="levelChartStatus" class="hint">Đang tải dữ liệu...</div>
       </article>
     </section>
+    <section class="node-history-section" aria-label="Lịch sử dữ liệu Node 1">
+      <article class="card node-history-card">
+        <div class="section-head node-history-head">
+          <h2>Lịch sử dữ liệu</h2>
+          <div class="node-history-actions">
+            <span id="nodeHistoryStatus" class="hint" role="status">Đang tải dữ liệu...</span>
+            <button id="nodeHistoryRefresh" type="button">Làm mới</button>
+          </div>
+        </div>
+        <div class="node-history-scroll">
+          <table class="node-history-table">
+            <thead><tr>
+              <th scope="col">Thời gian</th>
+              <th scope="col">Mưa</th>
+              <th scope="col">Gàu lật</th>
+              <th scope="col">Nhiệt độ</th>
+              <th scope="col">Độ ẩm</th>
+              <th scope="col">Áp suất</th>
+              <th scope="col">Gió</th>
+              <th scope="col">Mực nước JSN</th>
+              <th scope="col">Mực nước camera</th>
+            </tr></thead>
+            <tbody id="nodeHistoryRows"><tr><td colspan="9" class="node-history-empty">Đang tải dữ liệu...</td></tr></tbody>
+          </table>
+        </div>
+        <p class="hint node-history-footnote">20 bản ghi gần nhất được lưu từ Node 1. Dữ liệu tự làm mới mỗi 15 giây.</p>
+      </article>
+    </section>
     <footer>FloodGuard • Node 1 · ESP32 · A7680C · Camera</footer>
   </main>
   <script src="/config.js"></script>
@@ -104,5 +132,6 @@
   <script src="js/camera-view.js?v=clean-water-card-20261210-1"></script>
   <script src="js/node1-forecast.js?v=rain-score-card-20261210-1"></script>
   <script src="js/node1-level-chart.js?v=level-chart-1"></script>
+  <script src="js/node1-history.js?v=node1-history-card-20261211-1"></script>
 </body>
 </html>
