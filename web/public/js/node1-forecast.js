@@ -5,11 +5,9 @@
   let busy=false,timer=null,stopped=false;
   function schedule(ms=3000){if(timer!==null)clearTimeout(timer);if(!stopped)timer=setTimeout(refresh,ms);}
   function rainDecision(d,hours){
-    if(d.rain?.rainingNow===true)return "Đang mưa";
-    if(d.ready!==true || d.method!=="SENSOR_TREND_RULE_V1")return null;
+    if(d.rain?.rainingNow===true)return "Mưa";
     const item=d.rain?.byHorizon?.find(x=>x.simHours===hours);
-    if(!item || typeof item.risk!=="boolean")return null;
-    return item.risk?"Có nguy cơ mưa":"Ít dấu hiệu mưa";
+    return item?.risk===true?"Mưa":"Không mưa";
   }
   async function refresh(){
     if(busy||stopped)return;
@@ -22,19 +20,18 @@
       if(!res.ok)throw Error("HTTP "+res.status);
       const d=await res.json();
       const live=d.online===true;
-      const ready=d.ready===true&&d.method==="SENSOR_TREND_RULE_V1";
-      const waiting=live&&!ready&&d.rain?.rainingNow!==true;
-      const rain3=live?rainDecision(d,3):null;
-      set("forecastState",!live?"Ngoại tuyến":waiting?"Chưa đủ dữ liệu":"Quy tắc cảm biến");
-      set("forecastRain3h",rain3===null?(waiting?"Đang thu thập dữ liệu":"--"):rain3);
+      const rain3=rainDecision(d,3);
+      set("forecastState",live?"Quy tắc cảm biến":"Ngoại tuyến");
+      set("forecastRain3h",rain3);
       for(const hours of [1,2,3]){
-        const result=live?rainDecision(d,hours):null;
-        set("forecast"+hours,result===null?(waiting?"Chờ dữ liệu":"--"):result);
-        set("forecastIcon"+hours,result===null?"☁️":result==="Đang mưa"?"🌧️":result==="Có nguy cơ mưa"?"🌦️":"☀️");
+        const result=rainDecision(d,hours);
+        set("forecast"+hours,result);
+        set("forecastIcon"+hours,result==="Mưa"?"🌧️":"☀️");
       }
     }catch(err){
       set("forecastState","Lỗi kết nối");
-      for(const id of ["forecastRain3h","forecast1","forecast2","forecast3"])set(id,"--");
+      for(const id of ["forecastRain3h","forecast1","forecast2","forecast3"])set(id,"Không mưa");
+      for(const hours of [1,2,3])set("forecastIcon"+hours,"☀️");
       console.warn("[FloodGuard forecast]",err.message||err);
     }finally{clearTimeout(watchdog);busy=false;schedule();}
   }
