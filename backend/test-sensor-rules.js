@@ -22,6 +22,13 @@ try{
   assert.equal(dry.rain.riskScore,0);
   assert.equal(dry.rain.byHorizon[2].risk,false);
   assert.equal(dry.model,undefined,"Random Forest output must be removed");
+  // Sustained 118 RPM should not fall to zero when the baseline catches up.
+  for(let i=0;i<36;i++){clock+=10000;send({wind:118});}
+  const steadyWind=predictor.forecast();
+  assert.equal(steadyWind.rain.scoreComponents.wind,5,
+    "Steady 118 RPM must contribute 5/15 points without a rising trend");
+  assert.equal(steadyWind.rain.riskScore,5,
+    "Dry conditions with sustained wind must reflect wind contribution");
   clock+=10*60000;
   for(let i=0;i<=20;i++){
     const m=i/6;
@@ -39,5 +46,5 @@ try{
   clock+=31000;
   assert.equal(predictor.forecast().online,false,"Stale sensor must be offline");
   assert.equal(predictor.forecast().rain,null,"Offline must not imply no rain");
-  console.log("PASS: initial baseline, dry, high-risk, active rain, offline");
+  console.log("PASS: initial baseline, dry, steady 118 RPM, high-risk, active rain, offline");
 }finally{Date.now=realNow;}
