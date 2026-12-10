@@ -74,3 +74,13 @@
 .flood-alert .meta strong{font-variant-numeric:tabular-nums}
 .forecast-near--rain-only{grid-template-columns:minmax(0,1fr)}
 @media(max-width:620px){.forecast-near--rain-only{grid-template-columns:1fr}}
+
+/* Rain risk score panel, stacked beneath the environment readings. */
+.env-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:17px;align-content:start;min-width:0}
+.rain-score-card .section-head{flex-wrap:wrap}
+.rain-score-total{display:flex;align-items:baseline;gap:8px;margin:6px 0 12px}
+.rain-score-total strong{font-size:clamp(32px,3vw,44px);font-weight:800;color:#0d6487;font-variant-numeric:tabular-nums}
+.rain-score-total span{font-size:14px;color:#607088}
+.rain-score-track{height:9px;border-radius:999px;background:#e8eff5;overflow:hidden;margin-bottom:17px}
+.rain-score-track>div{height:100%;width:0;background:#1683a3;border-radius:inherit;transition:width .25s ease}
+.rain-score-note{line-height:1.5;margin:15px 0 0}
