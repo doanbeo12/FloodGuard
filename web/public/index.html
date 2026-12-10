@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FloodGuard – Giám sát ngập</title>
-  <link rel="stylesheet" href="css/node1.css?v=realtime-flood-warning-1">
+  <link rel="stylesheet" href="css/node1.css?v=rain-score-card-20261210-1">
 </head>
 <body>
   <main class="wrap">
@@ -51,6 +51,7 @@
         </div>
         <div id="cameraObstacleStatus" class="hint" aria-live="polite" style="display:none"></div>
       </article>
+      <div class="env-stack">
       <article class="card env-card">
         <div class="section-head"><h2>Cảm biến môi trường</h2></div>
         <div class="sensor"><span>Nhiệt độ</span><strong id="temperature">-- °C</strong></div>
@@ -60,6 +61,18 @@
         <div class="sensor"><span>Mực nước JSN (phụ trợ)</span><strong id="jsnLevel">-- cm</strong></div>
         <div class="sensor"><span>Kết nối Node</span><strong id="nodeUpdated">--</strong></div>
       </article>
+      <article class="card rain-score-card" aria-label="Chấm điểm dự báo mưa">
+        <div class="section-head"><h2>Chấm điểm dự báo mưa</h2><span class="hint" id="rainScoreStatus">--</span></div>
+        <div class="rain-score-total"><strong id="rainScoreValue">--</strong><span>/ 100 điểm</span></div>
+        <div class="rain-score-track" aria-hidden="true"><div id="rainScoreBar"></div></div>
+        <div class="sensor"><span>Độ ẩm</span><strong id="rainScoreHumidity">--</strong></div>
+        <div class="sensor"><span>Áp suất</span><strong id="rainScorePressure">--</strong></div>
+        <div class="sensor"><span>Điểm sương</span><strong id="rainScoreDew">--</strong></div>
+        <div class="sensor"><span>Gió</span><strong id="rainScoreWind">--</strong></div>
+        <div class="sensor"><span>Nhiệt độ hỗ trợ</span><strong id="rainScoreTemp">--</strong></div>
+        <p class="hint rain-score-note">Điểm nguy cơ theo quy tắc cảm biến, không phải xác suất mưa.</p>
+      </article>
+      </div>
     </section>
     <section class="forecast-section" aria-label="Dự báo">
       <div class="forecast-heading"><h2>Dự báo</h2><span class="pill muted" id="forecastState">Quy tắc cảm biến</span></div>
@@ -89,7 +102,7 @@
   <script src="/config.js"></script>
   <script src="js/node1-dashboard.js?v=live-refresh-2"></script>
   <script src="js/camera-view.js?v=clean-water-card-20261210-1"></script>
-  <script src="js/node1-forecast.js?v=forecast-validity-20261210-1"></script>
+  <script src="js/node1-forecast.js?v=rain-score-card-20261210-1"></script>
   <script src="js/node1-level-chart.js?v=level-chart-1"></script>
 </body>
 </html>
