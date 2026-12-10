@@ -5,9 +5,11 @@
   let busy=false,timer=null,stopped=false;
   function schedule(ms=3000){if(timer!==null)clearTimeout(timer);if(!stopped)timer=setTimeout(refresh,ms);}
   function rainDecision(d,hours){
+    if(d.online!==true)return null;
     if(d.rain?.rainingNow===true)return "Mưa";
+    if(d.ready!==true)return null;
     const item=d.rain?.byHorizon?.find(x=>x.simHours===hours);
-    return item?.risk===true?"Mưa":"Không mưa";
+    return typeof item?.risk==="boolean"?(item.risk?"Mưa":"Không mưa"):null;
   }
   async function refresh(){
     if(busy||stopped)return;
@@ -23,13 +25,13 @@
       set("forecastState",live?"Quy tắc cảm biến":"Ngoại tuyến");
       for(const hours of [1,2,3]){
         const result=rainDecision(d,hours);
-        set("forecast"+hours,result);
-        set("forecastIcon"+hours,result==="Mưa"?"🌧️":"☀️");
+        set("forecast"+hours,result??"--");
+        set("forecastIcon"+hours,result===null?"☁️":result==="Mưa"?"🌧️":"☀️");
       }
     }catch(err){
       set("forecastState","Lỗi kết nối");
-      for(const id of ["forecast1","forecast2","forecast3"])set(id,"Không mưa");
-      for(const hours of [1,2,3])set("forecastIcon"+hours,"☀️");
+      for(const id of ["forecast1","forecast2","forecast3"])set(id,"--");
+      for(const hours of [1,2,3])set("forecastIcon"+hours,"☁️");
       console.warn("[FloodGuard forecast]",err.message||err);
     }finally{clearTimeout(watchdog);busy=false;schedule();}
   }
