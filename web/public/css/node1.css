@@ -68,3 +68,9 @@
 .ruler-marks[hidden]{display:none!important}
 .ruler-marker{position:absolute;border-top:2px dashed #6effac;min-width:20px;color:#fff;text-shadow:0 1px 3px #061a25;font-size:11px;font-weight:800;white-space:nowrap;transform:translateY(-1px)}
 .ruler-hint{pointer-events:none}
+
+/* Realtime flood warning: measured water level and rise rate. */
+.flood-alert .meta{margin-top:0}
+.flood-alert .meta strong{font-variant-numeric:tabular-nums}
+.forecast-near--rain-only{grid-template-columns:minmax(0,1fr)}
+@media(max-width:620px){.forecast-near--rain-only{grid-template-columns:1fr}}
