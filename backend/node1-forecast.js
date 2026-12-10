@@ -102,7 +102,8 @@ function forecast() {
   const waterTrend=trend("aiLevelCm",5*60000);
   const rh=last.humidityPct, temp=last.temperatureC, dp=dewpointC(temp,rh);
   const spread=dp===null?null:temp-dp;
-  const enough=historyMinutes>=2 && finite(rh) && finite(last.pressureHpa) && p && h;
+  // Can score from the latest valid sensor readings immediately; trend signals are optional.
+  const enough=finite(rh) && finite(temp) && finite(last.pressureHpa);
   // Chỉ dựa trên số đo trước và tại thời điểm hiện tại; không sử dụng dữ liệu tương lai.
   const rainNow=last.raining||last.rainPlateWet||(finite(last.rainTipsInterval)&&last.rainTipsInterval>0);
   const dewTrend=trend("dewSpreadC");
@@ -113,8 +114,8 @@ function forecast() {
   let score=null,components=null,signals=[];
   if(enough&&finite(spread)){
     components={
-      humidity:scoreHumidity(rh,h.perMinute),
-      pressure:scorePressure(p.perMinute),
+      humidity:scoreHumidity(rh,h?h.perMinute:0),
+      pressure:scorePressure(p?p.perMinute:0),
       dew_spread:scoreDewSpread(spread,dewTrend?dewTrend.perMinute:0),
       wind:scoreWind(last.windRpm,windTrend?windTrend.perMinute:0,windBaseline),
       temperature_support:tempTrend&&tempTrend.perMinute<=-0.15?5:
@@ -123,8 +124,8 @@ function forecast() {
     score=clamp(Object.values(components).reduce((a,b)=>a+b,0),0,100);
     if(rh>=85)signals.push("Độ ẩm cao");
     if(spread<=3)signals.push("Nhiệt độ gần điểm sương");
-    if(p.perMinute<=-0.05)signals.push("Áp suất giảm");
-    if(h.perMinute>=0.12)signals.push("Độ ẩm tăng");
+    if(p&&p.perMinute<=-0.05)signals.push("Áp suất giảm");
+    if(h&&h.perMinute>=0.12)signals.push("Độ ẩm tăng");
     if(windTrend&&windTrend.perMinute>=3)signals.push("Gió tăng");
   }
   const onsetHours=score===null?null:onsetFromScore(score);
@@ -144,12 +145,11 @@ function forecast() {
         maxSimHours:onsetHours,label:"WITHIN_"+onsetHours+"H"},
     onsetNote:"Khoảng nguy cơ theo quy tắc cảm biến, không phải thời điểm mưa đã được kiểm định",
     byHorizon:base.horizons.map(hours=>{
-      const mayRain=rainNow||onsetHours!==null&&onsetHours<=hours;
+      const mayRain=rainNow||(onsetHours!==null&&onsetHours<=hours);
       return {simHours:hours,realMinutes:hours,
-        status:rainNow?"RAINING":score===null?"INSUFFICIENT_DATA":mayRain?"WATCH":"LOW",
-        risk:score===null?null:mayRain,
-        outlook:rainNow?"Đang có mưa":score===null?"Chưa đủ dữ liệu":
-          mayRain?"Có nguy cơ mưa":"Chưa có dấu hiệu mưa rõ"};
+        status:mayRain?"RAIN":"NO_RAIN",
+        risk:mayRain,
+        outlook:mayRain?"Mưa":"Không mưa"};
     })
   };
   // Short-term AI level tendency only. Long horizon extrapolation is intentionally
