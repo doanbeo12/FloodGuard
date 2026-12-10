@@ -29,6 +29,11 @@ function validCalibration(value) {
 }
 
 
+function hasCalibratedMarkers(geometry) {
+  return validCalibration(geometry) &&
+    geometry.anchors.every(a => typeof a.y === "number" && Number.isFinite(a.y));
+}
+
 function authorized(req) {
   const expectedKey = process.env.CAMERA_STREAM_KEY || "";
   const supplied = req.get("x-camera-key") || "";
@@ -76,8 +81,11 @@ function attachCameraHttp(app) {
   });
   app.post("/camera/calibration/relay",express.json({limit:"4kb"}),(req,res)=>{
     if (!authorized(req))return res.sendStatus(401);
-    if (!calibration) {
-      if (!validCalibration(req.body))return res.status(400).json({error:"invalid_geometry"});
+    if (!validCalibration(req.body))return res.status(400).json({error:"invalid_geometry"});
+    // A previously registered, uncalibrated default must never replace
+    // the real 0/5/10 cm calibration on the local camera computer.
+    // Promote the local calibrated geometry only while the server is uncalibrated.
+    if (!calibration || (!hasCalibratedMarkers(calibration) && hasCalibratedMarkers(req.body))) {
       calibration={roi:req.body.roi,anchors:req.body.anchors};
       calibrationVersion++;
     }
