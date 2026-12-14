@@ -189,12 +189,24 @@
     if(rateOut)rateOut.textContent=valid&&rateValid
       ?(rateCmMin>0?"+":"")+rateCmMin.toFixed(2)+" cm/phút"
       :"Đang tính...";
-    const fastRise=rateValid && rateCmMin>=1;
+    // Dự kiến thời gian chạm mốc ngập 3 cm nếu tốc độ thực đo giữ nguyên.
+    // Không ngoại suy khi tốc độ chưa đủ tin cậy hoặc nước đã ngập.
+    const floodThresholdCm=3;
+    const etaText=valid && rateValid && rateCmMin>=2 && level<floodThresholdCm
+      ? (() => {
+          const seconds=Math.max(1,Math.ceil((floodThresholdCm-level)/rateCmMin*60));
+          if(seconds<60)return seconds+" giây";
+          const minutes=Math.floor(seconds/60),remainder=seconds%60;
+          return minutes+" phút"+(remainder?" "+remainder+" giây":"");
+        })()
+      : null;
     const status=!valid ? ["Chưa có dữ liệu","unknown"]
       :level>7 ? ["Ngập nghiêm trọng","critical"]
       :level>5 ? ["Ngập cao","high"]
-      :level>=3 ? ["Đang ngập","flooding"]
-      :fastRise ? ["Nước dâng nhanh","high"]
+      :level>=floodThresholdCm ? ["Đang ngập","flooding"]
+      :rateValid && rateCmMin>=5 && etaText ? ["Nước dâng rất nhanh - ngập sau "+etaText,"critical"]
+      :rateValid && rateCmMin>=2 && etaText ? ["Nước dâng nhanh - ngập sau "+etaText,"high"]
+      :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
     text.textContent=status[0];
     card.className="card flood-alert flood-alert--"+status[1];
