@@ -22,6 +22,13 @@
   };
   let currentURL = null, lastFrameKey = null, lastFrameAt = 0;
   let working = false, timer = null, stopped = false, forceRefresh = true;
+  let rainFlowMlS = null, latestCameraLevel = null, latestCameraRate = null;
+  let rainTimer = null, rainWorking = false;
+  const RAIN_POLL_MS = 2500;
+  const ML_PER_TIP = 4500 / 156; // Report calibration: 28.85 mL per mechanical tip.
+  const REED_PULSES_PER_TIP = 2; // Report test: 312 pulses / 156 mechanical tips.
+  const NODE_SAMPLE_SECONDS = 10;
+  const numberOk = n => typeof n === "number" && Number.isFinite(n);
 
 
   // Drag the existing AI ROI, or resize vertically with affine marker scaling.
@@ -177,25 +184,30 @@
     }
   }
 
-  // Realtime warning: current measured level + observed rise rate only.
-  // No Random Forest, 3-hour forecast, or extrapolated water level is used.
+  // Single flood warning combining tipping-bucket rain flow with measured camera rise.
+  // The bucket measures volume through the gauge, not drain flow or rainfall mm/h.
+  // ETA is linear to the next report threshold (3/5/7 cm) if rise >= 1 cm/min.
   function showFloodAlert(level, rateCmMin) {
+    latestCameraLevel=level;
+    latestCameraRate=rateCmMin;
     const card=el("floodAlertCard"), text=el("floodAlertText");
     if (!card || !text) return;
     const levelOut=el("floodAlertLevel"), rateOut=el("floodAlertRate");
-    const valid=typeof level==="number" && Number.isFinite(level) && level>=0;
-    const rateValid=typeof rateCmMin==="number" && Number.isFinite(rateCmMin);
+    const flowOut=el("floodAlertRainFlow");
+    const valid=numberOk(level) && level>=0;
+    const rateValid=numberOk(rateCmMin);
     if(levelOut)levelOut.textContent=valid?level.toFixed(1)+" cm":"--";
     if(rateOut)rateOut.textContent=valid&&rateValid
       ?(rateCmMin>0?"+":"")+rateCmMin.toFixed(2)+" cm/phút"
       :"Đang tính...";
-    // Mốc cảnh báo của báo cáo: 3 cm, trên 5 cm, trên 7 cm.
-    // ETA là ngoại suy ngắn hạn từ tốc độ camera thực đo, không phải dự báo học máy.
+    if(flowOut)flowOut.textContent=rainFlowMlS===null
+      ?"Chưa có dữ liệu":rainFlowMlS.toFixed(2)+" mL/s";
+
     const nextThreshold=valid && level<3 ? {cm:3,label:"ngập"}
       :valid && level<=5 ? {cm:5,label:"ngập cao"}
       :valid && level<=7 ? {cm:7,label:"ngập nghiêm trọng"}
       :null;
-    const risingFast=rateValid && rateCmMin>=1; // TN-09: từ 1 cm/phút là dâng nhanh.
+    const risingFast=rateValid && rateCmMin>=1;
     const risingVeryFast=rateValid && rateCmMin>=5;
     const etaText=nextThreshold && risingFast
       ? (() => {
@@ -205,16 +217,49 @@
           return minutes+" phút"+(remainder?" "+remainder+" giây":"");
         })()
       : null;
+    const raining=rainFlowMlS!==null && rainFlowMlS>0;
+    const prefix=raining?"Có mưa, ":"";
     const status=!valid ? ["Chưa có dữ liệu","unknown"]
       :level>7 ? ["Ngập nghiêm trọng","critical"]
-      :risingVeryFast && etaText ? ["Nước dâng rất nhanh - "+nextThreshold.label+" sau "+etaText,"critical"]
-      :risingFast && etaText ? ["Nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
+      :risingVeryFast && etaText
+        ? [prefix+"nước dâng rất nhanh - "+nextThreshold.label+" sau "+etaText,"critical"]
+      :risingFast && etaText
+        ? [prefix+"nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
       :level>5 ? ["Ngập cao","high"]
       :level>=3 ? ["Đang ngập","flooding"]
+      :raining && rateValid && rateCmMin>0 ? ["Có mưa, nước dâng chậm","safe"]
+      :raining ? ["Có mưa, nước chưa dâng","safe"]
       :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
-    text.textContent=status[0];
+    text.textContent=status[0].replace(/^nước/,"Nước");
     card.className="card flood-alert flood-alert--"+status[1];
+  }
+
+  async function refreshRainFlow() {
+    if(rainWorking || stopped)return;
+    if(document.hidden) {
+      rainTimer=setTimeout(refreshRainFlow,RAIN_POLL_MS);
+      return;
+    }
+    rainWorking=true;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),6000);
+    try {
+      const response=await fetch(base+"/api/node1/status?t="+Date.now(),
+        {cache:"no-store",signal:controller.signal});
+      if(!response.ok)throw Error("Node 1 HTTP "+response.status);
+      const data=await response.json();
+      const pulses=data.online===true && data.node ? data.node.rainTipsInterval : null;
+      rainFlowMlS=numberOk(pulses) && pulses>=0
+        ? pulses / REED_PULSES_PER_TIP * ML_PER_TIP / NODE_SAMPLE_SECONDS : null;
+    } catch (_) {
+      rainFlowMlS=null;
+    } finally {
+      clearTimeout(timeout);
+      rainWorking=false;
+      showFloodAlert(latestCameraLevel,latestCameraRate);
+      if(!stopped)rainTimer=setTimeout(refreshRainFlow,RAIN_POLL_MS);
+    }
   }
 
   function showAI(ai) {
@@ -312,6 +357,7 @@
     stopped = false;
     forceRefresh = true;
     if (!working) schedule(0);
+    if (!rainWorking) { if(rainTimer!==null)clearTimeout(rainTimer); refreshRainFlow(); }
   }
 
   window.addEventListener("pageshow", resume);
@@ -322,9 +368,11 @@
   window.addEventListener("pagehide", () => {
     stopped = true;
     if (timer !== null) { clearTimeout(timer); timer = null; }
+    if (rainTimer !== null) { clearTimeout(rainTimer); rainTimer = null; }
     // Keep current image and blob URL for BFCache restores.
   });
   cameraState("offline");
   showAI(null);
+  refreshRainFlow();
   update();
 })();
