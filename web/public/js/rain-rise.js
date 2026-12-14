@@ -3,7 +3,7 @@
   const el = id => document.getElementById(id);
   if (!el("rainRiseConclusion")) return;
 
-  const base = String(window.FLOODGUARD_API_BASE_URL || location.origin).replace(/\\/$/, "");
+  const base = String(window.FLOODGUARD_API_BASE_URL || location.origin).replace(new RegExp("/$"), "");
   // TN-02 (report): 4500 mL / 156 mechanical tips = 28.846... mL/tip.
   // The test counted 312 accepted Reed edges for 156 mechanical tips.
   const ML_PER_TIP = 4500 / 156;
