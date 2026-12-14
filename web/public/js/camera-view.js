@@ -189,12 +189,17 @@
     if(rateOut)rateOut.textContent=valid&&rateValid
       ?(rateCmMin>0?"+":"")+rateCmMin.toFixed(2)+" cm/phút"
       :"Đang tính...";
-    // Dự kiến thời gian chạm mốc ngập 3 cm nếu tốc độ thực đo giữ nguyên.
-    // Không ngoại suy khi tốc độ chưa đủ tin cậy hoặc nước đã ngập.
-    const floodThresholdCm=3;
-    const etaText=valid && rateValid && rateCmMin>=2 && level<floodThresholdCm
+    // Mốc cảnh báo của báo cáo: 3 cm, trên 5 cm, trên 7 cm.
+    // ETA là ngoại suy ngắn hạn từ tốc độ camera thực đo, không phải dự báo học máy.
+    const nextThreshold=valid && level<3 ? {cm:3,label:"ngập"}
+      :valid && level<=5 ? {cm:5,label:"ngập cao"}
+      :valid && level<=7 ? {cm:7,label:"ngập nghiêm trọng"}
+      :null;
+    const risingFast=rateValid && rateCmMin>=1; // TN-09: từ 1 cm/phút là dâng nhanh.
+    const risingVeryFast=rateValid && rateCmMin>=5;
+    const etaText=nextThreshold && risingFast
       ? (() => {
-          const seconds=Math.max(1,Math.ceil((floodThresholdCm-level)/rateCmMin*60));
+          const seconds=Math.max(1,Math.ceil((nextThreshold.cm-level)/rateCmMin*60));
           if(seconds<60)return seconds+" giây";
           const minutes=Math.floor(seconds/60),remainder=seconds%60;
           return minutes+" phút"+(remainder?" "+remainder+" giây":"");
@@ -202,10 +207,10 @@
       : null;
     const status=!valid ? ["Chưa có dữ liệu","unknown"]
       :level>7 ? ["Ngập nghiêm trọng","critical"]
+      :risingVeryFast && etaText ? ["Nước dâng rất nhanh - "+nextThreshold.label+" sau "+etaText,"critical"]
+      :risingFast && etaText ? ["Nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
       :level>5 ? ["Ngập cao","high"]
-      :level>=floodThresholdCm ? ["Đang ngập","flooding"]
-      :rateValid && rateCmMin>=5 && etaText ? ["Nước dâng rất nhanh - ngập sau "+etaText,"critical"]
-      :rateValid && rateCmMin>=2 && etaText ? ["Nước dâng nhanh - ngập sau "+etaText,"high"]
+      :level>=3 ? ["Đang ngập","flooding"]
       :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
     text.textContent=status[0];
