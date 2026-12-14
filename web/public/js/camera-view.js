@@ -227,7 +227,8 @@
         ? [prefix+"nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
       :level>5 ? ["Ngập cao","high"]
       :level>=3 ? ["Đang ngập","flooding"]
-      :raining && rateValid && rateCmMin>0 ? ["Có mưa, nước dâng chậm","safe"]
+      :!rateValid ? [raining?"Có mưa - chưa đủ dữ liệu":"Chưa đủ dữ liệu","unknown"]
+      :raining && rateCmMin>0 ? ["Có mưa, nước dâng chậm","safe"]
       :raining ? ["Có mưa, nước chưa dâng","safe"]
       :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
