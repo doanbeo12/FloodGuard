@@ -102,3 +102,11 @@
 .node-history-table .node-history-empty{text-align:center;color:#718196;padding:28px}
 .node-history-footnote{margin:12px 0 0}
 @media(max-width:620px){.node-history-head h2{font-size:19px}.node-history-card{padding:18px 12px}}
+
+/* Compact rain vs. measured rise comparison (TN-02 calibrated bucket). */
+.rain-rise-section{margin-top:17px}
+.rain-rise-card{padding:16px 22px}
+.rain-rise-card>strong{display:block;font-size:clamp(17px,2vw,23px);line-height:1.3;margin-top:9px;color:#183e60}
+.rain-rise-metrics{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:12px;font-size:13px;color:#596d81}
+.rain-rise-metrics b{color:#183e60;font-variant-numeric:tabular-nums}
+@media(max-width:620px){.rain-rise-card{padding:16px 18px}.rain-rise-metrics{flex-direction:column;gap:6px}}
