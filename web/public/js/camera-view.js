@@ -22,7 +22,7 @@
   };
   let currentURL = null, lastFrameKey = null, lastFrameAt = 0;
   let working = false, timer = null, stopped = false, forceRefresh = true;
-  let rainFlowMlS = null, latestCameraLevel = null, latestCameraRate = null;
+  let rainFlowMlS = null, rainIntensity = null, latestCameraLevel = null, latestCameraRate = null;
   let rainTimer = null, rainWorking = false;
   const RAIN_POLL_MS = 2500;
   const ML_PER_TIP = 4500 / 156; // Report calibration: 28.85 mL per mechanical tip.
@@ -217,8 +217,8 @@
           return minutes+" phút"+(remainder?" "+remainder+" giây":"");
         })()
       : null;
-    const raining=rainFlowMlS!==null && rainFlowMlS>0;
-    const prefix=raining?"Có mưa, ":"";
+    const raining=rainIntensity!==null;
+    const prefix=raining?rainIntensity+", ":"";
     const status=!valid ? ["Chưa có dữ liệu","unknown"]
       :level>7 ? ["Ngập nghiêm trọng","critical"]
       :risingVeryFast && etaText
@@ -227,9 +227,9 @@
         ? [prefix+"nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
       :level>5 ? ["Ngập cao","high"]
       :level>=3 ? ["Đang ngập","flooding"]
-      :!rateValid ? [raining?"Có mưa - chưa đủ dữ liệu":"Chưa đủ dữ liệu","unknown"]
-      :raining && rateCmMin>0 ? ["Có mưa, nước dâng chậm","safe"]
-      :raining ? ["Có mưa, nước chưa dâng","safe"]
+      :!rateValid ? [raining?rainIntensity+" - chưa đủ dữ liệu":"Chưa đủ dữ liệu","unknown"]
+      :raining && rateCmMin>0 ? [rainIntensity+", nước dâng chậm","safe"]
+      :raining ? [rainIntensity+", nước chưa dâng","safe"]
       :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
     text.textContent=status[0].replace(/^nước/,"Nước");
@@ -253,8 +253,15 @@
       const pulses=data.online===true && data.node ? data.node.rainTipsInterval : null;
       rainFlowMlS=numberOk(pulses) && pulses>=0
         ? pulses / REED_PULSES_PER_TIP * ML_PER_TIP / NODE_SAMPLE_SECONDS : null;
+      // Demo-only bands in accepted Reed pulses per 10 s (not standard mm/h).
+      // 1–2 pulses: light; 3–5: moderate; 6+: heavy.
+      rainIntensity=rainFlowMlS===null || pulses===0 ? null
+        :pulses<=2 ? "Mưa nhỏ"
+        :pulses<=5 ? "Mưa vừa"
+        :"Mưa to";
     } catch (_) {
       rainFlowMlS=null;
+      rainIntensity=null;
     } finally {
       clearTimeout(timeout);
       rainWorking=false;
