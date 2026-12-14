@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FloodGuard – Giám sát ngập</title>
-  <link rel="stylesheet" href="css/node1.css?v=node1-history-card-20261211-1">
+  <link rel="stylesheet" href="css/node1.css?v=rain-rise-20261215-1">
 </head>
 <body>
   <main class="wrap">
@@ -32,6 +32,17 @@
         <div class="big flood-alert-value" id="floodAlertText">--</div>
         <div class="meta"><span>Mực nước hiện tại</span><strong id="floodAlertLevel">--</strong></div>
         <div class="meta"><span>Tốc độ dâng</span><strong id="floodAlertRate">--</strong></div>
+      </article>
+    </section>
+
+    <section class="rain-rise-section" aria-label="Đối chiếu mưa và tốc độ dâng nước">
+      <article class="card rain-rise-card" aria-live="polite">
+        <div class="label">MƯA VÀ MỰC NƯỚC</div>
+        <strong id="rainRiseConclusion">Chưa đủ dữ liệu</strong>
+        <div class="rain-rise-metrics">
+          <span>Lưu lượng qua gàu: <b id="rainRiseFlow">--</b></span>
+          <span>Tốc độ dâng: <b id="rainRiseRate">--</b></span>
+        </div>
       </article>
     </section>
 
@@ -129,6 +140,7 @@
   </main>
   <script src="/config.js"></script>
   <script src="js/node1-dashboard.js?v=live-refresh-2"></script>
+  <script src="js/rain-rise.js?v=rain-rise-20261215-1"></script>
   <script src="js/camera-view.js?v=threshold-3-5-7-20261215-1"></script>
   <script src="js/node1-forecast.js?v=rain-score-card-20261210-1"></script>
   <script src="js/node1-level-chart.js?v=level-chart-1"></script>
