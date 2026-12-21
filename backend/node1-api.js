@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { pool } = require("./db");
 const mqtt = require("mqtt");
 const sensorForecast = require("./node1-forecast");
+const { rainMetrics } = require("./node1-rain");
 
 const SAVE_MYSQL = String(process.env.NODE1_STORE_MYSQL || "false").toLowerCase() === "true";
 let tableReady = false;
@@ -105,6 +106,11 @@ function attachNode1Api(app) {
   function receive(d, source) {
     const out=normalize(d);
     if(!out)return false;
+    // Use cumulative Reed pulses, not the firmware's old one-second sample.
+    // Ignore a retransmitted sample so it cannot overwrite a valid count.
+    if(latest && out.seq===latest.seq && out.uptimeMs===latest.uptimeMs &&
+       out.rainTipsTotal===latest.rainTipsTotal)return true;
+    Object.assign(out,rainMetrics(out,latest));
     latest=out;lastAt=Date.now();accepted++;
     sensorForecast.observe(out);
     if(SAVE_MYSQL){
@@ -167,16 +173,22 @@ function attachNode1Api(app) {
     try {
       const [rows]=await pool.execute(
         "SELECT received_at, temperature_c, humidity_pct, pressure_hpa, wind_rpm, " +
-        "raining, rain_tips_interval, jsn_level_cm, ai_level_cm, ai_valid " +
-        "FROM node1_telemetry ORDER BY received_at DESC, id DESC LIMIT ?", [limit]
+        "raining, seq, uptime_ms, rain_tips_total, jsn_level_cm, ai_level_cm, ai_valid " +
+        "FROM node1_telemetry ORDER BY received_at DESC, id DESC LIMIT ?", [limit+1]
       );
       const toNum=v=>v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v);
-      const items=rows.map(row=>({
+      // Derive old and new history rows from adjacent cumulative readings as
+      // legacy rows may contain only the final second's raw pulse count.
+      const rainSample=row=>row ? ({
+        seq:toNum(row.seq),uptimeMs:toNum(row.uptime_ms),
+        rainTipsTotal:toNum(row.rain_tips_total)
+      }) : null;
+      const items=rows.slice(0,limit).map((row,i)=>({
         at:row.received_at instanceof Date?row.received_at.toISOString():String(row.received_at),
         temperatureC:toNum(row.temperature_c),humidityPct:toNum(row.humidity_pct),
         pressureHpa:toNum(row.pressure_hpa),windRpm:toNum(row.wind_rpm),
         raining:row.raining===1||row.raining===true,
-        rainTipsInterval:toNum(row.rain_tips_interval),
+        ...rainMetrics(rainSample(row),rainSample(rows[i+1])),
         jsnLevelCm:toNum(row.jsn_level_cm),
         cameraLevelCm:row.ai_valid===1||row.ai_valid===true?toNum(row.ai_level_cm):null
       }));
