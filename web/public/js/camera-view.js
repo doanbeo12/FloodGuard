@@ -226,7 +226,7 @@
         ? [prefix+"nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
       :valid && level>5 ? ["Ngập cao","high"]
       :valid && level>=3 ? ["Đang ngập","flooding"]
-      :highRainFlow ? ["Cảnh báo ngập do mưa","high"]
+      :highRainFlow ? ["Mưa to, cảnh báo ngập lụt","high"]
       :!valid ? [raining?rainIntensity+", đang cập nhật":"Đang cập nhật","unknown"]
       :!rateValid ? [raining?rainIntensity+", chưa ngập":"Không ngập","safe"]
       :raining && rateCmMin>0 ? [rainIntensity+", nước dâng chậm","safe"]
