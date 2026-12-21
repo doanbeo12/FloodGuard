@@ -32,13 +32,14 @@ const char* modeName(PumpState m) {
     case DRAIN:return "DRAIN";case WAIT:return "WAIT";default:return "FAULT";}
 }
 String fault="";
-uint32_t lastBucket=0, previousTips=0, previousWind=0, lastSample=0;
+uint32_t lastBucket=0, previousWind=0, lastSample=0;
+uint32_t lastReportedBucket=0, lastBucketReportAt=0;
 uint32_t aiAt=0, aiSeq=0, modeAt=0, offAt=0, lastWifiCheck=0;
 uint32_t modemSeq=0;
 bool latchedFault=false;
 float aiLevel=NAN, aiConfidence=0, jsnLevel=NAN, temp=NAN, humidity=NAN, pressure=NAN, windRpm=0;
 bool aiFlag=false, ahtOk=false, bmpOk=false, jsnOk=false, rainPlate=false, raining=false;
-uint32_t tipsNow=0,tipsSample=0,windNow=0;
+uint32_t tipsNow=0,windNow=0;
 SemaphoreHandle_t sensorLock;
 
 void setPumps(bool input, bool output) {
@@ -115,8 +116,6 @@ void sampleSensors(uint32_t now) {
   uint32_t b=bucketCount,w=windCount;
   interrupts();
   if(b!=tipsNow){tipsNow=b;lastBucket=now;}
-  tipsSample=b-previousTips;
-  previousTips=b;
   raining=lastBucket && ((uint32_t)(now-lastBucket)<RAIN_STOP_MS);
   uint32_t dt=now-lastSample;
   if(dt==0)dt=1;
@@ -259,15 +258,20 @@ bool prepareNetwork() {
   return false;
 }
 
-String payload() {
+String payload(uint32_t &sampledBucket, uint32_t &sampledAt) {
   JsonDocument d;
   xSemaphoreTake(sensorLock,portMAX_DELAY);
-  d["nodeId"]=1;d["seq"]=++modemSeq;d["uptimeMs"]=millis();
+  sampledAt=millis();
+  // The ISR maintains an aligned 32-bit cumulative raw pulse counter.
+  // Capture it at publish time rather than sampling just the last second.
+  sampledBucket=bucketCount;
+  d["nodeId"]=1;d["seq"]=++modemSeq;d["uptimeMs"]=sampledAt;
   if(isfinite(temp))d["temperatureC"]=temp;
   if(isfinite(humidity))d["humidityPct"]=humidity;
   if(isfinite(pressure))d["pressureHpa"]=pressure;
-  d["windRpm"]=windRpm;d["rainTipsTotal"]=tipsNow;
-  d["rainTipsInterval"]=tipsSample;
+  d["windRpm"]=windRpm;d["rainTipsTotal"]=sampledBucket;
+  d["rainTipsInterval"]=sampledBucket-lastReportedBucket;
+  d["rainIntervalSeconds"]=(sampledAt-lastBucketReportAt)/1000.0f;
   d["raining"]=raining;d["rainPlateWet"]=rainPlate;
   if(jsnOk)d["jsnLevelCm"]=jsnLevel;
   bool fresh=aiFresh(millis());
@@ -417,10 +421,16 @@ void modemTask(void*) {
       }
       if(networkReady && !mqttConnected)mqttConnect();
       if(networkReady && mqttConnected){
-        String body=payload();
+        uint32_t sampledBucket=0, sampledAt=0;
+        String body=payload(sampledBucket,sampledAt);
         bool ok=mqttPublish(body);
         Serial.printf("Node1 -> MQTT: %s, seq=%lu\n",ok?"OK":"FAILED",(unsigned long)modemSeq);
-        if(ok)mqttFails=0;
+        if(ok){
+          mqttFails=0;
+          // Keep pulses after an unsuccessful send for the next attempt.
+          lastReportedBucket=sampledBucket;
+          lastBucketReportAt=sampledAt;
+        }
         else if(++mqttFails>=3){
           mqttFails=0;mqttConnected=false;
           Serial.println("[MQTT] 3 publish failures, reconnect next cycle");
@@ -452,6 +462,7 @@ void setup() {
   api.on("/reset",HTTP_POST,onReset);
   api.begin();
   modem.begin(SIM_BAUD,SERIAL_8N1,SIM_RX,SIM_TX);
+  lastBucketReportAt=millis();
   xTaskCreatePinnedToCore(modemTask,"lte",8192,nullptr,1,nullptr,0);
   lastSample=millis();
   Serial.println("FloodGuard Node1 ready - pumps OFF until valid AI");

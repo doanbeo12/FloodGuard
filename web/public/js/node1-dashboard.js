@@ -30,8 +30,9 @@
       }
       const n=data.node;
       write("rainState",n.raining?"Đang mưa":"Không mưa");
-      write("rainTips",n.rainTipsInterval??"--");
-      write("rainTotal",n.rainTipsTotal??"--");
+      // A mechanical tip is a completed pair of accepted Reed pulses.
+      write("rainTips",n.rainMechanicalTipsInterval??"--");
+      write("rainTotal",n.rainMechanicalTipsTotal??"--");
       write("rainPlate",n.rainPlateWet?"Ướt":"Khô");
       write("pumpIn",n.pumpIn?"BẬT":"TẮT");
       write("pumpOut",n.pumpOut?"BẬT":"TẮT");

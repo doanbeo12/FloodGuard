@@ -25,9 +25,6 @@
   let rainFlowMlS = null, rainIntensity = null, latestCameraLevel = null, latestCameraRate = null;
   let rainTimer = null, rainWorking = false;
   const RAIN_POLL_MS = 2500;
-  const ML_PER_TIP = 4500 / 156; // Report calibration: 28.85 mL per mechanical tip.
-  const REED_PULSES_PER_TIP = 2; // Report test: 312 pulses / 156 mechanical tips.
-  const NODE_SAMPLE_SECONDS = 10;
   const numberOk = n => typeof n === "number" && Number.isFinite(n);
 
 
@@ -250,14 +247,17 @@
         {cache:"no-store",signal:controller.signal});
       if(!response.ok)throw Error("Node 1 HTTP "+response.status);
       const data=await response.json();
-      const pulses=data.online===true && data.node ? data.node.rainTipsInterval : null;
-      rainFlowMlS=numberOk(pulses) && pulses>=0
-        ? pulses / REED_PULSES_PER_TIP * ML_PER_TIP / NODE_SAMPLE_SECONDS : null;
-      // Demo-only bands in accepted Reed pulses per 10 s (not standard mm/h).
-      // 1–2 pulses: light; 3–5: moderate; 6+: heavy.
-      rainIntensity=rainFlowMlS===null || pulses===0 ? null
-        :pulses<=2 ? "Mưa nhỏ"
-        :pulses<=5 ? "Mưa vừa"
+      const node=data.online===true ? data.node : null;
+      const pulses=node?.rainTipsInterval, seconds=node?.rainIntervalSeconds;
+      rainFlowMlS=numberOk(node?.rainFlowMlS) && node.rainFlowMlS>=0
+        ? node.rainFlowMlS : null;
+      // Keep the demo bands in equivalent raw pulses per 10 seconds,
+      // normalized to the actual interval even after delayed MQTT packets.
+      const pulsesPer10s=numberOk(pulses) && pulses>=0 &&
+        numberOk(seconds) && seconds>0 ? pulses*10/seconds : null;
+      rainIntensity=rainFlowMlS===null || pulsesPer10s===null || pulsesPer10s===0 ? null
+        :pulsesPer10s<=2 ? "Mưa nhỏ"
+        :pulsesPer10s<=5 ? "Mưa vừa"
         :"Mưa to";
     } catch (_) {
       rainFlowMlS=null;

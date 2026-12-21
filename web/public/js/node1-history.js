@@ -28,7 +28,7 @@
       const values=[
         dateText(item.at),
         item.raining===true?"Mưa":"Không mưa",
-        format(item.rainTipsInterval,0),
+        format(item.rainMechanicalTipsInterval,0),
         format(item.temperatureC,1," °C"),
         format(item.humidityPct,1," %"),
         format(item.pressureHpa,1," hPa"),
