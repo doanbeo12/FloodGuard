@@ -198,7 +198,7 @@
       ?(rateCmMin>0?"+":"")+rateCmMin.toFixed(2)+" cm/phút"
       :"Đang tính...";
     if(flowOut)flowOut.textContent=rainFlowMlS===null
-      ?"Chưa có dữ liệu":rainFlowMlS.toFixed(2)+" mL/s";
+      ?"--":rainFlowMlS.toFixed(2)+" mL/s";
 
     const nextThreshold=valid && level<3 ? {cm:3,label:"ngập"}
       :valid && level<=5 ? {cm:5,label:"ngập cao"}
@@ -214,20 +214,24 @@
           return minutes+" phút"+(remainder?" "+remainder+" giây":"");
         })()
       : null;
+    // Demo early warning: >10 mL/s through the gauge is a risk signal,
+    // not proof of actual inundation. Keep measured flood severity and ETA.
+    const highRainFlow=numberOk(rainFlowMlS) && rainFlowMlS>10;
     const raining=rainIntensity!==null;
-    const prefix=raining?rainIntensity+", ":"";
-    const status=!valid ? ["Chưa có dữ liệu","unknown"]
-      :level>7 ? ["Ngập nghiêm trọng","critical"]
-      :risingVeryFast && etaText
+    const prefix=highRainFlow?"Mưa to, ":raining?rainIntensity+", ":"";
+    const status=valid && level>7 ? ["Ngập nghiêm trọng","critical"]
+      :valid && risingVeryFast && etaText
         ? [prefix+"nước dâng rất nhanh - "+nextThreshold.label+" sau "+etaText,"critical"]
-      :risingFast && etaText
+      :valid && risingFast && etaText
         ? [prefix+"nước dâng nhanh - "+nextThreshold.label+" sau "+etaText,"high"]
-      :level>5 ? ["Ngập cao","high"]
-      :level>=3 ? ["Đang ngập","flooding"]
-      :!rateValid ? [raining?rainIntensity+" - chưa đủ dữ liệu":"Chưa đủ dữ liệu","unknown"]
+      :valid && level>5 ? ["Ngập cao","high"]
+      :valid && level>=3 ? ["Đang ngập","flooding"]
+      :highRainFlow ? ["Cảnh báo ngập do mưa","high"]
+      :!valid ? [raining?rainIntensity+", đang cập nhật":"Đang cập nhật","unknown"]
+      :!rateValid ? [raining?rainIntensity+", chưa ngập":"Không ngập","safe"]
       :raining && rateCmMin>0 ? [rainIntensity+", nước dâng chậm","safe"]
       :raining ? [rainIntensity+", nước chưa dâng","safe"]
-      :rateValid && rateCmMin>0 ? ["Nước dâng chậm","safe"]
+      :rateCmMin>0 ? ["Nước dâng chậm","safe"]
       :["Không ngập","safe"];
     text.textContent=status[0].replace(/^nước/,"Nước");
     card.className="card flood-alert flood-alert--"+status[1];
